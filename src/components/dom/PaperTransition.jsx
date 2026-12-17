@@ -1,4 +1,5 @@
-import { useEffect, useRef, useMemo } from 'react';
+import { createPaperTear } from './paperTear';
+import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useScene } from '../../context/SceneContext';
 import { useAudio } from '../../context/AudioManager';
@@ -36,51 +37,16 @@ const PaperTransition = () => {
     const {
         teleportPhase,
         startTeleportTransition,
-        finishPaperOpen,
-        teleportTarget
+        finishPaperOpen
     } = useScene();
-    const { play } = useAudio();
+    const { playTear } = useAudio();
 
     const containerRef = useRef(null);
     const leftHalfRef = useRef(null);
     const rightHalfRef = useRef(null);
     const timelineRef = useRef(null);
 
-    // Generate tear path (same logic as Preloader)
-    const tearPoints = useMemo(() => {
-        const points = [];
-        const segments = 12;
-
-        points.push([50, 0]);
-
-        for (let i = 1; i < segments; i++) {
-            const y = (i / segments) * 100;
-            const xOffset = (Math.random() - 0.5) * 6;
-            const x = 50 + xOffset;
-            points.push([x, y]);
-        }
-
-        points.push([50, 100]);
-        return points;
-    }, []);
-
-    const svgPathData = useMemo(() => {
-        return tearPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]} `).join(' ');
-    }, [tearPoints]);
-
-    const leftClipPoly = useMemo(() => {
-        let poly = '0% 0%, ';
-        tearPoints.forEach(p => { poly += `${p[0]}% ${p[1]}%, `; });
-        poly += '0% 100%';
-        return `polygon(${poly})`;
-    }, [tearPoints]);
-
-    const rightClipPoly = useMemo(() => {
-        let poly = '100% 0%, ';
-        poly += '100% 100%, ';
-        [...tearPoints].reverse().forEach(p => { poly += `${p[0]}% ${p[1]}%, `; });
-        return `polygon(${poly.slice(0, -2)})`;
-    }, [tearPoints]);
+    const [{ svgPathData, leftClipPoly, rightClipPoly }] = useState(createPaperTear);
 
     // Handle teleport phases
     useEffect(() => {
@@ -107,7 +73,7 @@ const PaperTransition = () => {
             });
 
             // Play paper sound
-            play('tear', { volume: 0.6 });
+            playTear(0.6);
 
             timelineRef.current.to(leftHalfRef.current, {
                 xPercent: 0,
@@ -138,7 +104,7 @@ const PaperTransition = () => {
                 }
             });
 
-            play('tear', { volume: 0.8 });
+            playTear(0.8);
 
             timelineRef.current.to(leftHalfRef.current, {
                 xPercent: -100,
@@ -169,7 +135,7 @@ const PaperTransition = () => {
                 timelineRef.current.kill();
             }
         };
-    }, [teleportPhase, startTeleportTransition, finishPaperOpen, play]);
+    }, [teleportPhase, startTeleportTransition, finishPaperOpen, playTear]);
 
     // Zostawiamy komponent cały czas w DOM (bez "return null"), 
     // żeby uniknąć laga pierwszego załadowania skomplikowanych ścieżek SVG.

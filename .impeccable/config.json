@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "inter",
+        "files": [
+          "src/badung/world.css"
+        ],
+        "createdAt": "2026-12-13T01:27:28.553Z",
+        "reason": "Codex chose the existing local Inter variable font for the Badung paper diorama preview controls, matching the approved sketch's sans serif labels."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "src/badung/world.css"
+        ],
+        "createdAt": "2026-12-13T01:27:35.072Z",
+        "reason": "Codex kept the portfolio's self-hosted Inter for controls and body only in Badung, with a different editorial serif display face."
+      }
+    ]
+  }
+}

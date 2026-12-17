@@ -1,6 +1,23 @@
+import { printArt } from '../../../../config/texturePreloadList';
 import { useRef, useMemo } from 'react';
 import * as THREE from 'three';
 import { Edges } from '@react-three/drei';
+import { sketchbook } from '../../../../config/sceneArt';
+import useDecoration from '../../../../hooks/useDecoration';
+
+const showNotebookPaper = sketchbook && !printArt;
+
+// The low-detail glider has the same blue wing markings as the folded model.
+const stripes = new Float32Array([-1, 1].flatMap(side => [
+    0, 0.006, -1.5,
+    side * 1.08, 0.066, 0.22,
+    side * 0.94, 0.078, 0.124,
+]));
+
+function NotebookPaper({ color }) {
+    const paper = useDecoration('/textures/sketchbook/flight-notes.webp');
+    return <meshBasicMaterial key={paper?.uuid} color={color} map={paper} side={THREE.DoubleSide} />;
+}
 
 /**
  * PaperAirplane Component
@@ -83,6 +100,14 @@ const PaperAirplane = ({ position = [0, 0, 0], rotation = [0, 0, 0], scale = 1, 
         ];
 
         geo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+        // Project one sheet across both wings so the ruling meets at the fold.
+        if (showNotebookPaper) {
+            const uv = [];
+            for (let i = 0; i < vertices.length; i += 3) {
+                uv.push((vertices[i] + 1.2) / 2.4, (0.8 - vertices[i + 2]) / 2.3);
+            }
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        }
         geo.setIndex(indices);
         geo.computeVertexNormals();
 
@@ -92,16 +117,22 @@ const PaperAirplane = ({ position = [0, 0, 0], rotation = [0, 0, 0], scale = 1, 
     return (
         <group position={position} rotation={rotation} scale={scale}>
             <mesh ref={meshRef} geometry={geometry}>
-                <meshBasicMaterial
-                    color={color}
-                    side={THREE.DoubleSide}
-                />
+                {showNotebookPaper ? <NotebookPaper color={color} /> : <meshBasicMaterial color={color} side={THREE.DoubleSide} toneMapped={!printArt} />}
                 <Edges
                     linewidth={2}
                     threshold={15}
-                    color="#888888"
+                    color={printArt ? '#3a2d27' : '#888888'}
                 />
             </mesh>
+
+            {printArt && (
+                <mesh>
+                    <bufferGeometry>
+                        <bufferAttribute attach="attributes-position" args={[stripes, 3]} />
+                    </bufferGeometry>
+                    <meshBasicMaterial color="#214ec1" side={THREE.DoubleSide} toneMapped={false} />
+                </mesh>
+            )}
 
             {/* Explicitly draw the top ridge line since Edges threshold misses it due to shallow angles */}
             <line>

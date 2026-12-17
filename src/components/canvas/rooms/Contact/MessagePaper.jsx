@@ -1,12 +1,71 @@
-/* eslint-disable react/no-unknown-property */
-import { useRef, useState, useEffect, useMemo, useCallback } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { Text, useTexture, Html, useCursor } from '@react-three/drei';
+import { useRef, useState, useMemo, useEffect } from 'react';
+import { Html, useTexture, Text, useCursor } from '@react-three/drei';
+import { useThree, useFrame } from '@react-three/fiber';
+import { colorTexture } from '../../textures';
 import * as THREE from 'three';
+import { useMessage } from './useMessage';
+import './message-paper.scss';
+
+const preview = import.meta.env.MODE === 'entrance';
+const emptyFields = { message: '', email: '', subject: '' };
+
+export default function MessagePaper({ position, onSend }) {
+    const size = useThree(state => state.size);
+    const controls = useRef(null);
+    const [values, setValues] = useState(emptyFields);
+    const [activeField, setActiveField] = useState(null);
+    const { status, errors, sending, submit, edit } = useMessage(() => {
+        setValues(emptyFields);
+        onSend();
+    });
+
+    function updateDrawing(event) {
+        if (!preview) setValues(Object.fromEntries(new FormData(event.currentTarget)));
+        edit();
+    }
+
+    const form = (
+        <form className="message-paper ph-no-capture" method="post" aria-label="Contact Danis" noValidate
+            onSubmit={submit} ref={controls} onInput={updateDrawing}
+            onFocus={e => setActiveField(e.target.name)} onBlur={() => setActiveField(null)}>
+            <input type="email" name="email" aria-label="Email" placeholder="email..."
+                autoComplete="email" maxLength={50} required readOnly={sending}
+                aria-invalid={Boolean(errors.email)} />
+            <input name="subject" aria-label="Subject" placeholder="subject..."
+                maxLength={50} required readOnly={sending} aria-invalid={Boolean(errors.subject)} />
+            <textarea name="message" aria-label="Message" placeholder="message..."
+                maxLength={300} required readOnly={sending} aria-invalid={Boolean(errors.message)} />
+            <div role="status">
+                {Object.values(errors)[0]}
+                {status === 'error' && <>Unconfirmed. Retry or <a href="/card" target="_blank" rel="noopener noreferrer">contact Danis</a>.</>}
+                {status === 'success' && 'Message sent!'}
+            </div>
+            <button type="submit" aria-disabled={sending}>{sending ? 'SENDING…' : 'SEND'}</button>
+        </form>
+    );
+    // Cabin Sketch lacks many Unicode glyphs. For those messages use the
+    // browser's own fonts and keep the same focused form and unmodified values.
+    const useDrawing = !preview && Object.values(values).every(value => !/[^ -~\r\n]/u.test(value));
+    // At distanceFactor 1, 400 CSS pixels equal one world unit.
+    const scale = Math.min(1, 1.26 * size.width / size.height);
+    return (
+        <group position={position}>
+            <Html transform distanceFactor={1} scale={scale} rotation={[-Math.PI / 2, 0, 0]}
+                zIndexRange={[5, 5]} pointerEvents={useDrawing ? 'none' : 'auto'}
+                style={{ opacity: useDrawing ? 0 : 1 }}>
+                {form}
+            </Html>
+            {useDrawing && (
+                <PaperSurface controls={controls} fields={values} activeField={activeField}
+                    isSubmitting={sending} submitStatus={status} errors={errors} />
+            )}
+        </group>
+    );
+}
 
 const PAPER_WIDTH = 1.51; // Legacy ratio 1197/1340
 const PAPER_HEIGHT = 1.7;
-const FONT_PATH = '/fonts/CabinSketch-Regular.ttf';
+const FONT_PATH = '/fonts/CabinSketch-Regular.woff';
 
 // Helper: Interactive Text Field with Smooth Animation and Invisible Hitbox
 const InteractiveTextField = ({
@@ -87,7 +146,6 @@ const InteractiveTextField = ({
 };
 
 // Helper: Smooth Animated Button
-// Helper: Smooth Animated Button
 const SmoothButton = ({ texture, onClick, position, size, text, fontPath }) => {
     const groupRef = useRef();
     const [hovered, setHovered] = useState(false);
@@ -146,153 +204,32 @@ const SmoothButton = ({ texture, onClick, position, size, text, fontPath }) => {
     );
 };
 
-// Web3Forms API Key
-const WEB3FORMS_KEY = '2ceaee50-a31e-4936-98fc-ca9648b21cdd';
-
-const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
-    const groupRef = useRef();
+// The standard build keeps the original Three.js drawing and hit areas.
+function PaperSurface({ controls, fields, activeField, isSubmitting, submitStatus, errors }) {
     const paperRef = useRef();
-    const backPaperRef = useRef(); // Back side of paper (white)
-    const hiddenInputRef = useRef();
-    const emailInputRef = useRef();
-    const subjectInputRef = useRef();
-
-    // Form State
-    const [message, setMessage] = useState('');
-    const [email, setEmail] = useState('');
-    const [subject, setSubject] = useState('');
-    const [activeField, setActiveField] = useState(null);
     const [cursorVisible, setCursorVisible] = useState(true);
+    const { email, subject, message } = fields;
+    function focus(name) {
+        controls.current?.elements.namedItem(name)?.focus({ preventScroll: true });
+    }
 
-    // Validation & Submit State
-    const [errors, setErrors] = useState({});
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [submitStatus, setSubmitStatus] = useState(null); // 'success' | 'error'
-
-    // Email validation helper
-    const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-
-    // Form validation
-    const validateForm = () => {
-        const newErrors = {};
-        if (!email.trim()) newErrors.email = 'Email required';
-        else if (!isValidEmail(email.trim())) newErrors.email = 'Invalid email format';
-        if (!subject.trim()) newErrors.subject = 'Subject required';
-        if (!message.trim()) newErrors.message = 'Message required';
-        setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
-    };
-
-    // Load textures
-    const paperTexture = useTexture('/textures/contact/paper_form.webp');
-    const buttonTexture = useTexture('/textures/contact/send_button.webp');
-
-    // Configure textures
-    useEffect(() => {
-        if (paperTexture) paperTexture.colorSpace = THREE.SRGBColorSpace;
-        if (buttonTexture) buttonTexture.colorSpace = THREE.SRGBColorSpace;
-    }, [paperTexture, buttonTexture]);
+    const paperTexture = useTexture('/textures/contact/paper_form.webp', colorTexture);
+    const buttonTexture = useTexture('/textures/contact/send_button.webp', colorTexture);
 
     // Cursor blink effect
     useEffect(() => {
-        if (!activeField) {
-            setCursorVisible(false);
-            return;
-        }
+        if (!activeField) return;
         const interval = setInterval(() => setCursorVisible(prev => !prev), 530);
         return () => clearInterval(interval);
     }, [activeField]);
 
-    // General paper click handler (background click)
-    const handlePaperClick = useCallback((e) => {
-        e.stopPropagation();
-        if (!e.uv) return;
-        const uvY = e.uv.y;
-
-        // Fallback selection logic based on UV if hitboxes are missed
-        if (uvY > 0.82) {
-            setActiveField('email');
-            setTimeout(() => emailInputRef.current?.focus(), 10);
-        } else if (uvY > 0.68) {
-            setActiveField('subject');
-            setTimeout(() => subjectInputRef.current?.focus(), 10);
-        } else if (uvY > 0.18) {
-            setActiveField('message');
-            setTimeout(() => hiddenInputRef.current?.focus(), 10);
-        }
-    }, []);
-
-    // Handle send button click - Submit to Web3Forms
-    const handleButtonClick = useCallback(async () => {
-        // Reset previous status
-        setSubmitStatus(null);
-
-        if (!validateForm()) {
-            return;
-        }
-
-        setIsSubmitting(true);
-        setErrors({});
-
-        try {
-            const response = await fetch('https://api.web3forms.com/submit', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
-                    access_key: WEB3FORMS_KEY,
-                    from_name: 'Portfolio Contact',
-                    email: email.trim(),
-                    subject: subject,
-                    message: message
-                })
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                setSubmitStatus('success');
-                onSend?.({ message, email, subject });
-                // console.log('✅ Message sent successfully!');
-
-                // Clear form after success
-                setMessage('');
-                setEmail('');
-                setSubject('');
-            } else {
-                throw new Error(result.message || 'Failed to send');
-            }
-        } catch (error) {
-            // console.error('❌ Send failed:', error);
-            setSubmitStatus('error');
-        } finally {
-            setIsSubmitting(false);
-        }
-    }, [message, email, subject, onSend, validateForm]);
-
-    // Input handlers
-    const handleMessageInput = useCallback((e) => {
-        if (e.target.value.length <= 300) setMessage(e.target.value);
-    }, []);
-    const handleEmailInput = useCallback((e) => {
-        if (e.target.value.length <= 50) setEmail(e.target.value);
-    }, []);
-    const handleSubjectInput = useCallback((e) => {
-        if (e.target.value.length <= 50) setSubject(e.target.value);
-    }, []);
-
-    const handleBlur = useCallback(() => {
-        setTimeout(() => {
-            const active = document.activeElement;
-            if (active !== hiddenInputRef.current &&
-                active !== emailInputRef.current &&
-                active !== subjectInputRef.current) {
-                setActiveField(null);
-            }
-        }, 100);
-    }, []);
+    function handlePaperClick(event) {
+        event.stopPropagation();
+        const y = event.uv?.y;
+        if (y > 0.82) focus('email');
+        else if (y > 0.68) focus('subject');
+        else if (y > 0.18) focus('message');
+    }
 
     // Format message (word wrap)
     const formattedMessage = useMemo(() => {
@@ -331,9 +268,8 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
         return lines.slice(0, maxLines).join('\n');
     }, [message]);
 
-    // Store original vertex positions for fold animation
     // Paper animation (flutter)
-    useFrame((state, delta) => {
+    useFrame((state) => {
         if (!paperRef.current) return;
 
         const time = state.clock.getElapsedTime();
@@ -343,14 +279,7 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
     });
 
     return (
-        <group ref={groupRef} position={position}>
-            {/* Hidden HTML inputs */}
-            <Html position={[0, 0, 0]} style={{ position: 'fixed', left: '-9999px', top: '-9999px', opacity: 0, pointerEvents: 'none' }}>
-                <textarea ref={hiddenInputRef} value={message} onChange={handleMessageInput} onBlur={handleBlur} aria-label="Message" style={{ pointerEvents: 'auto' }} />
-                <input ref={emailInputRef} type="email" value={email} onChange={handleEmailInput} onBlur={handleBlur} aria-label="Email" style={{ pointerEvents: 'auto' }} />
-                <input ref={subjectInputRef} type="text" value={subject} onChange={handleSubjectInput} onBlur={handleBlur} aria-label="Subject" style={{ pointerEvents: 'auto' }} />
-            </Html>
-
+        <group>
             {/* Main Paper Mesh - FRONT (with texture) */}
             <mesh ref={paperRef} rotation={[-Math.PI / 2, 0, 0]} onClick={handlePaperClick}>
                 <planeGeometry args={[PAPER_WIDTH, PAPER_HEIGHT, 20, 20]} />
@@ -364,7 +293,7 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
             </mesh>
 
             {/* Paper BACK (white) */}
-            <mesh ref={backPaperRef} rotation={[-Math.PI / 2, 0, 0]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
                 <planeGeometry args={[PAPER_WIDTH, PAPER_HEIGHT, 20, 20]} />
                 <meshBasicMaterial
                     color="#f5f5f0"
@@ -380,7 +309,7 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
                     value={email}
                     placeholder="email..."
                     cursor={cursorVisible ? '|' : ' '}
-                    onClick={() => { setActiveField('email'); setTimeout(() => emailInputRef.current?.focus(), 10); }}
+                    onClick={() => focus('email')}
                     // Layout
                     position={[-0.5, 0.008, -0.61]}
                     baseRotation={[-Math.PI / 2, 0, 0.02]}
@@ -398,7 +327,7 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
                     value={subject}
                     placeholder="subject..."
                     cursor={cursorVisible ? '|' : ' '}
-                    onClick={() => { setActiveField('subject'); setTimeout(() => subjectInputRef.current?.focus(), 10); }}
+                    onClick={() => focus('subject')}
                     // Layout
                     position={[-0.5, 0.008, -0.46]}
                     baseRotation={[-Math.PI / 2, 0, 0.02]}
@@ -416,7 +345,7 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
                     value={formattedMessage}
                     placeholder="message..."
                     cursor={cursorVisible ? '|' : ' '}
-                    onClick={() => { setActiveField('message'); setTimeout(() => hiddenInputRef.current?.focus(), 10); }}
+                    onClick={() => focus('message')}
                     // Layout
                     position={[-0.46, 0.008, -0.3]}
                     baseRotation={[-Math.PI / 2, 0, 0.02]}
@@ -434,7 +363,7 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
                 {/* === SEND BUTTON === */}
                 <SmoothButton
                     texture={buttonTexture}
-                    onClick={handleButtonClick}
+                    onClick={() => controls.current?.requestSubmit()}
                     position={[0, 0.005, 0.68]}
                     size={[0.5, 0.13]}
                     text={isSubmitting ? 'SENDING...' : 'SEND'}
@@ -467,7 +396,7 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
                         anchorX="center"
                         anchorY="middle"
                     >
-                        Message sent! ✓
+                        Message sent!
                     </Text>
                 )}
 
@@ -488,6 +417,4 @@ const MessagePaper = ({ position = [0, 0.05, 2], onSend }) => {
             </>
         </group>
     );
-};
-
-export default MessagePaper;
+}

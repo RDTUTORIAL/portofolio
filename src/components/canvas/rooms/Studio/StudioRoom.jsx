@@ -1,4 +1,12 @@
-import { useRef, useState, useEffect, useMemo, useCallback, memo } from 'react';
+import RoomCat from '../../art/RoomCat';
+import { printArt } from '../../../../config/texturePreloadList';
+import PaperModel from '../../art/PaperModel';
+import Illustration from '../../art/Illustration';
+import { usePerformance } from '../../../../context/PerformanceContext';
+import { sketchbook } from '../../../../config/sceneArt';
+import RoomNotes from '../RoomNotes';
+import desk from '../../art/desk.webp';
+import { useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback, memo } from 'react';
 import { useFrame, useThree, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import gsap from 'gsap';
@@ -6,8 +14,10 @@ import { CONTENT_DATA, PLATFORM_CONFIG, getLatestContent } from './contentData';
 import { useScene } from '../../../../context/SceneContext';
 import { useAchievements } from '../../../../context/AchievementsContext';
 import { TextureLoader } from 'three';
+import { ArtworkLoader } from '../../ArtworkLoader';
+import { colorTexture } from '../../textures';
 import FloatingCodeParticles from './FloatingCodeParticles';
-import { PositionalAudio, Text } from '@react-three/drei';
+import { PositionalAudio, RoundedBox, Text } from '@react-three/drei';
 import { useAudio } from '../../../../context/AudioManager';
 import '../../shaders/RevealMaterial';
 import { isTouchDevice } from '../../../../utils/deviceDetect';
@@ -15,6 +25,7 @@ import { usePaintMaterial } from '../Gallery/usePaintMaterial';
 import { useSecrets } from '../../../../context/SecretsContext';
 import { SECRET_IDS } from '../../../../data/secretContent';
 import { BLUEPRINT_THEME } from '../../../../utils/blueprintTheme';
+import { studioCloudLift } from '../../../../utils/sceneMotion';
 import { isDraftRoomBlockingSceneInput } from '../../../../utils/modalState';
 
 // ============================================
@@ -23,30 +34,78 @@ import { isDraftRoomBlockingSceneInput } from '../../../../utils/modalState';
 // ============================================
 const isBlueprintMode = () => typeof document !== 'undefined' && document.documentElement.classList.contains('blueprint-mode');
 
-const HiddenTerminalSecret = ({ onClick }) => (
-    <group position={[2.05, -0.55, -7.6]} rotation={[0, -0.32, 0]}>
-        <mesh
-            onPointerDown={onClick}
-            onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; }}
-            onPointerOut={(e) => { e.stopPropagation(); document.body.style.cursor = 'auto'; }}
-        >
-            <boxGeometry args={[0.72, 0.42, 0.08]} />
-            <meshBasicMaterial color={isBlueprintMode() ? BLUEPRINT_THEME.background : '#161616'} wireframe={isBlueprintMode()} />
-        </mesh>
+const prints = printArt?.rooms.studio;
+const enamel = { tv: '#f08349', monitor: '#73bce7', phone: '#44cebf' };
+
+function StudioClouds({ visible, onTerminalClick }) {
+    const { tier, reducedMotion } = usePerformance();
+    const aspect = useThree(({ size }) => size.width / size.height);
+    const keyboard = useRef();
+    const robot = useRef();
+    const portrait = aspect < 0.8;
+    const size = portrait ? 0.69 * aspect : Math.min(1, aspect / 1.5);
+
+    useFrame(({ clock }) => {
+        if (!visible) return;
+        const t = clock.elapsedTime;
+        // Move each passenger and its cloud together, independently of the carousel.
+        keyboard.current.position.y = studioCloudLift(t, false, reducedMotion);
+        robot.current.position.y = studioCloudLift(t, true, reducedMotion);
+    });
+
+    const smallRobot = <Illustration url={prints.smallRobot} width={1.14} position={[0, 0.49, 0]} />;
+    return (
+        <group visible={visible}>
+            <group position={portrait ? [-3.3 * size, 0.24, -8.1] : [-4.65 * size, 1.05, -10.8]} scale={size}>
+                <group ref={keyboard}>
+                    <Illustration url={prints.keyboardCloud} width={3.2} position-z={-0.14} />
+                    <RoomCat room="studio" width={1.84} position={[0, 0.88, 0]} />
+                </group>
+            </group>
+            <group position={portrait ? [3.26 * size, 0.48, -8.1] : [4.46 * size, 2.58, -9.8]} scale={size}>
+                <group ref={robot}>
+                    <Illustration url={prints.robotCloud} width={2.94} position-z={-0.15} />
+                    <group position={[0, 0.45, 0]}>
+                        {tier === 'LOW' ? smallRobot : (
+                            <PaperModel url={prints.model} scale={1.08} rotation-y={-0.43} fallback={smallRobot} />
+                        )}
+                    </group>
+                    {visible && <HiddenTerminalSecret onClick={onTerminalClick}
+                        position={[-0.09, -0.13, 0.12]} scale={portrait ? 1.82 : 1.18} />}
+                </group>
+            </group>
+        </group>
+    );
+}
+
+const HiddenTerminalSecret = ({ onClick, ...props }) => (
+    <group {...props}>
+        <RoundedBox args={[1.1, 0.36, 0.09]} radius={0.044} smoothness={2}>
+            <meshBasicMaterial color={isBlueprintMode() ? BLUEPRINT_THEME.background : '#19293d'} />
+        </RoundedBox>
+        {[-0.47, 0.47].map(x => (
+            <mesh key={x} position={[x, 0, 0.048]}>
+                <circleGeometry args={[0.024, 8]} />
+                <meshBasicMaterial color="#ffc459" toneMapped={false} />
+            </mesh>
+        ))}
         <Text
             position={[0, 0, 0.06]}
-            fontSize={0.105}
-            color={isBlueprintMode() ? BLUEPRINT_THEME.line : '#8ee6a8'}
+            fontSize={0.21}
+            material-toneMapped={false}
+            color={isBlueprintMode() ? BLUEPRINT_THEME.paper : '#9df7dc'}
             anchorX="center"
             anchorY="middle"
-            font="/fonts/CabinSketch-Bold.ttf"
+            font="/fonts/CabinSketch-Bold.woff"
         >
-            {'~/build'}
+            danis.log
         </Text>
-        <mesh position={[0, 0, 0.12]} onPointerDown={onClick}>
-            <planeGeometry args={[1.05, 0.7]} />
+        {onClick && <mesh position={[0, 0, 0.12]} onPointerDown={onClick}
+            onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; }}
+            onPointerOut={() => { document.body.style.cursor = 'auto'; }}>
+            <planeGeometry args={[1.18, 0.7]} />
             <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
-        </mesh>
+        </mesh>}
     </group>
 );
 
@@ -63,7 +122,7 @@ const STUDIO_PAINT_CONFIG = {
 // ⚙️ AUDIO SETTINGS - TWEAK HERE
 // Edytuj te wartości, aby zmienić głośność i zasięg słyszalności szumu monitorów
 // ============================================
-export const AUDIO_SETTINGS = {
+const AUDIO_SETTINGS = {
     volume: 1,
     distance: 2,
     rolloff: 1.0
@@ -84,10 +143,50 @@ const VERTICAL_SPACING = 2.5; // Space between monitor rings
 const TOWER_Y_START = -5; // Starting Y offset for tower (negative = lower) -> CONTROLS HEIGHT (UP/DOWN)
 const TOWER_Z_START = -10; // Starting Z position (negative = further away) -> CONTROLS DISTANCE
 
-const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
+// BoxGeometry face order excluding the project screen (+Z).
+const SHELL_SIDES = {
+    monitor: ['right', 'left', 'top', 'bottom', 'back'],
+    tv: ['side', 'side', 'top', 'bottom', 'back'],
+    phone: ['side', 'side', 'side', 'side', 'back'],
+};
+
+function shellTextures(shape) {
+    const sides = SHELL_SIDES[shape];
+    const shellPaths = [...new Set(sides)].map(side => {
+        const folder = sketchbook && side === 'back' ? 'sketchbook' : 'studio';
+        return `/textures/${folder}/${shape}_${side}.webp`;
+    });
+    const paintedShell = shellPaths.map(path => path.replace('.webp', '_painted.webp'));
+    return { shellPaths, paintedShell };
+}
+
+// The chunk is lazy. Start fronts and shared shells together when it arrives,
+// using the same loader and cache keys as MonitorBlock below.
+if (prints) {
+    for (const shape of Object.keys(SHELL_SIDES)) {
+        useLoader.preload(ArtworkLoader, shellTextures(shape).paintedShell);
+    }
+    for (const item of CONTENT_DATA) {
+        useLoader.preload(ArtworkLoader, [item.paintedFrontTexture]);
+    }
+}
+
+const StudioRoom = ({ showRoom, onReady, isExiting }) => {
     const groupRef = useRef();
     const towerRef = useRef();
     const { camera, size } = useThree();
+    const { motion, reducedMotion } = usePerformance();
+    const { openOverlay, overlayContent, isTeleporting, exitRequested, currentRoom } = useScene();
+    const interactive = currentRoom === 'studio' && !isExiting && !isTeleporting && !exitRequested;
+    const towerTween = useRef(null);
+    const cameraTween = useRef(null);
+    useLayoutEffect(() => {
+        if (!interactive) return;
+        return () => {
+            towerTween.current?.kill();
+            cameraTween.current?.kill();
+        };
+    }, [interactive]);
 
     // Responsive camera parameters based on PIXEL width
     const responsiveParams = useMemo(() => {
@@ -122,7 +221,7 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     const FRICTION = 0.98; // Increased from 0.95 (longer spin)
 
     // Vertical Fall Physics
-    const fallSpeed = useRef(FALL_SPEED); // Start with default
+    const fallSpeed = useRef(reducedMotion ? 0 : FALL_SPEED); // Start with default
     const BASE_FALL_SPEED = FALL_SPEED;
     const SCROLL_SENSITIVITY = 0.006; // Tripled from 0.002
     const SWIPE_SENSITIVITY = 0.005; // Adjusted
@@ -132,12 +231,12 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     const [selectedMonitor, setSelectedMonitor] = useState(null);
     const [isAnimating, setIsAnimating] = useState(false);
 
-    // Global Scene Context for Overlay
-    const { openOverlay, overlayContent, isTeleporting } = useScene();
     const { discoverSecret } = useSecrets();
 
     const handleHiddenTerminalClick = useCallback((e) => {
         e.stopPropagation();
+        if (!interactive) return;
+        document.body.style.cursor = 'auto';
         discoverSecret(SECRET_IDS.STUDIO_TERMINAL);
         openOverlay({
             title: 'Builder Notes',
@@ -151,10 +250,10 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 icon: '⌘'
             }
         });
-    }, [discoverSecret, openOverlay]);
+    }, [interactive, discoverSecret, openOverlay]);
 
     // Achievements Context
-    const { showTutorial, unlockAchievement, hidePopup } = useAchievements();
+    const { unlockAchievement, hidePopup } = useAchievements();
     const { globalVolume, isMuted } = useAudio();
     const effectiveVolume = isMuted ? 0 : AUDIO_SETTINGS.volume * globalVolume;
 
@@ -174,30 +273,25 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     // ===== PAINT TRANSITION (top-to-bottom) =====
     const { onBeforeCompile: paintOnBeforeCompile, animatePaint, resetPaint, uniformsData: paintUniforms, updateRoomOrigin } = usePaintMaterial(STUDIO_PAINT_CONFIG);
 
-    const [isTransitioning, setIsTransitioning] = useState(false);
-
     const wasTeleportedRef = useRef(false);
     useEffect(() => {
         if (isTeleporting) wasTeleportedRef.current = true;
     }, [isTeleporting]);
 
     useEffect(() => {
-        if (showRoom && !isWarmup) {
-            if (wasTeleportedRef.current || isTeleporting) {
-                paintUniforms.uPaintProgress.value = 1.0;
-                setIsTransitioning(false);
+        if (showRoom) {
+            if (reducedMotion || wasTeleportedRef.current || isTeleporting) {
+                resetPaint(1);
             } else {
-                setIsTransitioning(true);
                 resetPaint();
-                animatePaint(0.2, 2.5);
-                setTimeout(() => {
-                    setIsTransitioning(false);
-                }, 2700);
+                // Bring the tower into view while the door swings open.
+                if (prints) animatePaint(0, 0.85);
+                else animatePaint(0.2, 2.5);
             }
         } else {
-            paintUniforms.uPaintProgress.value = 1.0;
+            resetPaint(1);
         }
-    }, [showRoom, isWarmup, isTeleporting]);
+    }, [showRoom, isTeleporting, reducedMotion, animatePaint, resetPaint]);
 
     const latestContent = getLatestContent();
 
@@ -228,16 +322,13 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         if (frameCount.current >= FRAMES_TO_WAIT) {
             hasSignaledReady.current = true;
             onReady?.();
-            if (!isWarmup) setTimeout(() => showTutorial('studio_interact'), 2000);
         }
     });
 
     // Build cylindrical tower - all monitors at same radius, shuffled content, staggered heights
+    const [shuffledContent] = useState(() => [...CONTENT_DATA].sort(() => 0.5 - Math.random()));
     const monitorData = useMemo(() => {
         const items = [];
-
-        // Shuffle content for mixed appearance (seeded for consistency)
-        const shuffledContent = [...CONTENT_DATA].sort(() => 0.5 - Math.random());
 
         // Repeat the project list so the vertical stream is always full, even
         // when Studio has fewer unique projects than the old placeholder data.
@@ -303,9 +394,6 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
             }
         }
 
-        // Initialize offsets
-        monitorOffsets.current = items.map(() => 0);
-
         // Pre-compute totalHeight for seamless loop (avoid calculating in useFrame)
         const minBaseY = items.length > 0 ? Math.min(...items.map(m => m.baseY)) : 0;
         const maxBaseY = items.length > 0 ? Math.max(...items.map(m => m.baseY)) : 0;
@@ -313,10 +401,13 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         const totalHeight = Math.max(VERTICAL_SPACING * 3, maxBaseY - minBaseY + VERTICAL_SPACING);
 
         return { items, totalHeight };
-    }, [latestContent.id, responsiveParams.towerRadius]);
+    }, [latestContent.id, responsiveParams.towerRadius, shuffledContent]);
 
     // Destructure for easier access
     const monitors = monitorData.items;
+    useLayoutEffect(() => {
+        monitorOffsets.current = monitors.map(() => 0);
+    }, [monitors]);
     const totalHeight = monitorData.totalHeight;
 
     // Need a ref for lastY too
@@ -324,7 +415,7 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
     // --- INTERACTION ---
     const handlePointerDown = (e) => {
-        if (isAnimating) return;
+        if (!interactive || isAnimating) return;
         // e.preventDefault(); // Might block scroll, good for custom drag
         e.stopPropagation(); // Stop bubbling
 
@@ -376,7 +467,7 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     // Wheel Listener for Desktop
     useEffect(() => {
         const handleWheel = (e) => {
-            if (isDraftRoomBlockingSceneInput()) return;
+            if (!interactive || overlayContent || isDraftRoomBlockingSceneInput()) return;
             // e.deltaY > 0 means scroll DOWN.
             // Scroll DOWN -> Monitors go DOWN (Speed +).
             // Scroll UP -> Monitors go UP (Speed -).
@@ -386,7 +477,7 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
         window.addEventListener('wheel', handleWheel);
         return () => window.removeEventListener('wheel', handleWheel);
-    }, [unlockAchievement]);
+    }, [interactive, overlayContent, unlockAchievement]);
 
     // Global Event Listeners for seamless drag
     useEffect(() => {
@@ -406,8 +497,9 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
     // STEP 1 ONLY: Rotate tower to center the clicked monitor
     const handleMonitorClick = useCallback((item) => {
-        // Prevent click if we were dragging
-        if (dragDistance.current > 5 || isAnimating || !towerRef.current) return;
+        // A press on danis.log hides the cloud. Its release can hit a monitor
+        // behind it, so only accept gestures that began on the tower itself.
+        if (!interactive || !isDraggingRef.current || dragDistance.current > 5 || isAnimating || !towerRef.current) return;
 
         setIsAnimating(true);
         setSelectedMonitor(item);
@@ -443,7 +535,7 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
 
         // STEP 1: Animate tower rotation
-        gsap.to(towerRef.current.rotation, {
+        towerTween.current = gsap.to(towerRef.current.rotation, {
             y: finalRotation,
             duration: 0.8,
             ease: 'power2.inOut',
@@ -486,7 +578,7 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 const targetY = monitorWorldY - panDown; // Pan down moves camera down = monitor at top
 
 
-                gsap.to(camera.position, {
+                cameraTween.current = gsap.to(camera.position, {
                     x: targetX,
                     y: targetY,
                     z: targetZ,
@@ -500,28 +592,14 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
             }
         });
 
-    }, [isAnimating, camera, responsiveParams, openOverlay]);
-
-    // Trigger camera return ONLY when overlay is explicitly closed
-    // We use a ref to track if overlay was previously open to avoid initial race conditions
-    const prevOverlayContent = useRef(null);
-
-    useEffect(() => {
-        // If it WAS open (prev) and is NOW closed (null) AND we are viewing a monitor -> Return camera
-        if (prevOverlayContent.current && !overlayContent && selectedMonitor && !isAnimating) {
-            handleReturnCamera();
-        }
-
-        // Update ref for next render
-        prevOverlayContent.current = overlayContent;
-    }, [overlayContent, selectedMonitor, isAnimating]);
+    }, [interactive, isAnimating, camera, responsiveParams, openOverlay, unlockAchievement]);
 
     const handleReturnCamera = useCallback(() => {
         setIsAnimating(true);
 
         // Slightly faster return
         if (originalCameraX.current !== null && originalCameraY.current !== null && originalCameraZ.current !== null) {
-            gsap.to(camera.position, {
+            cameraTween.current = gsap.to(camera.position, {
                 x: originalCameraX.current,
                 y: originalCameraY.current,
                 z: originalCameraZ.current,
@@ -538,19 +616,25 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         }
     }, [camera]);
 
-    // Cleaned up old listener effect that is now handled by the global effect above
+    // Trigger camera return ONLY when overlay is explicitly closed
+    // We use a ref to track if overlay was previously open to avoid initial race conditions
+    const prevOverlayContent = useRef(null);
 
     useFrame((state, delta) => {
+        if (interactive && prevOverlayContent.current && !overlayContent && selectedMonitor && !isAnimating) {
+            handleReturnCamera();
+        }
+        prevOverlayContent.current = overlayContent;
         if (!towerRef.current) return;
 
         // Auto-rotate and Physics when idle
         if (!isDraggingRef.current && !isAnimating && !selectedMonitor) {
-            towerRef.current.rotation.y += autoRotationSpeed.current * delta + rotationVelocity.current;
+            towerRef.current.rotation.y += reducedMotion ? 0 : autoRotationSpeed.current * delta + rotationVelocity.current;
             rotationVelocity.current *= FRICTION;
 
             // Decay fall speed back to base speed (but keep direction!)
             // If going down (>0), drift to positive base. If going up (<0), drift to negative base.
-            const targetDrift = fallSpeed.current > 0 ? BASE_FALL_SPEED : -BASE_FALL_SPEED;
+            const targetDrift = reducedMotion ? 0 : (fallSpeed.current < 0 ? -BASE_FALL_SPEED : BASE_FALL_SPEED);
             fallSpeed.current = THREE.MathUtils.lerp(fallSpeed.current, targetDrift, 1.0 - SPEED_DECAY);
 
             // totalHeight is now pre-computed in useMemo for performance
@@ -587,18 +671,16 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
     return (
         <group ref={groupRef} position={[0, -1.2, 0]}>
-            {!isWarmup && (
-                <PositionalAudio
-                    ref={audioRef}
-                    url="/sounds/szummonitorow.mp3"
-                    distanceModel="exponential"
-                    refDistance={AUDIO_SETTINGS.distance}
-                    rolloffFactor={AUDIO_SETTINGS.rolloff}
-                    loop
-                    autoplay
-                    volume={effectiveVolume}
-                />
-            )}
+            <PositionalAudio
+                ref={audioRef}
+                url="/sounds/szummonitorow.mp3"
+                distanceModel="exponential"
+                refDistance={AUDIO_SETTINGS.distance}
+                rolloffFactor={AUDIO_SETTINGS.rolloff}
+                loop
+                autoplay
+                volume={effectiveVolume}
+            />
 
             {/* THE INFINITE TOWER */}
             <group
@@ -620,20 +702,35 @@ const StudioRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                         meshRef={(el) => { monitorRefs.current[index] = el; }}
                         isSelected={selectedMonitor?.id === item.id}
                         onMonitorClick={handleMonitorClick}
-                        disabled={isAnimating}
+                        disabled={!interactive || isAnimating || Boolean(overlayContent)}
                         paintOnBeforeCompile={paintOnBeforeCompile}
                         paintUniforms={paintUniforms}
                     />
                 ))}
             </group>
 
-            {/* Floating code symbols parallax background */}
-            <HiddenTerminalSecret onClick={handleHiddenTerminalClick} />
+            {prints ? (
+                <StudioClouds visible={!selectedMonitor && !overlayContent}
+                    onTerminalClick={interactive ? handleHiddenTerminalClick : undefined} />
+            ) : (
+                <HiddenTerminalSecret onClick={handleHiddenTerminalClick} position={[2.05, -0.55, -7.6]} rotation-y={-0.32} />
+            )}
 
-            <FloatingCodeParticles
+            {motion.symbols > 0 && <FloatingCodeParticles
+                count={motion.symbols}
                 towerRotationRef={particleTowerRotation}
                 fallOffsetRef={particleFallOffset}
-            />
+            />}
+
+            {import.meta.env.MODE === 'entrance' && interactive && !selectedMonitor && !overlayContent && (
+                <RoomNotes className="studio-desk">
+                    <img src={desk} alt="" draggable={false} onError={event => { event.currentTarget.style.display = 'none'; }} />
+                    <nav aria-label="Studio services">
+                        <a href="/?view=text#ai-integration" target="_blank" rel="noopener noreferrer">AI integration ↗</a>
+                        <a href="/?view=text#iot-integration" target="_blank" rel="noopener noreferrer">IoT integration ↗</a>
+                    </nav>
+                </RoomNotes>
+            )}
         </group>
     );
 };
@@ -653,112 +750,39 @@ const MonitorBlock = memo(({ item, meshRef, isSelected, onMonitorClick, disabled
     const matRef3 = useRef(); // -Y bottom
     const matRef4 = useRef(); // +Z front
     const matRef5 = useRef(); // -Z back
-    const matRefs = [matRef0, matRef1, matRef2, matRef3, matRef4, matRef5];
+    const matRefs = useMemo(() => [matRef0, matRef1, matRef2, matRef3, matRef4, matRef5], []);
     const FRONT_FACE_INDEX = 4;
 
-    // Check platform types
-    const isBlogMonitor = item.platform === 'web';
-    const isTvMonitor = item.platform === 'ai_cyber';
-    const isPhoneMonitor = item.platform === 'iot';
-
-    // Determine the URL for the front texture (custom or default)
-    const frontTextureUrl = item.frontTexture || (
-        isBlogMonitor ? '/textures/studio/monitor_front.webp' :
-            isTvMonitor ? '/textures/studio/tv_front.webp' :
-                '/textures/studio/phone_front.webp'
-    );
-
-    // Dynamic Dummy texture for touch devices 
+    // Cache shell textures by device shape, shared across every copy of a monitor.
     const isTouch = isTouchDevice();
-    const dummyTex = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-
-    // Determine painted front texture URL
-    const paintedFrontTextureUrl = isTouch ? dummyTex : (item.paintedFrontTexture || (
-        isBlogMonitor ? '/textures/studio/monitor_front_painted.webp' :
-            isTvMonitor ? '/textures/studio/tv_front_painted.webp' :
-                '/textures/studio/phone_front_painted.webp'
-    ));
-
-    // Load dynamic front texture
-    const frontTex = useLoader(TextureLoader, frontTextureUrl);
-    const frontPaintedTex = useLoader(TextureLoader, paintedFrontTextureUrl);
-
-    // Load Monitor textures (Blog) - shell + painted
-    const monitorBack = useLoader(TextureLoader, '/textures/studio/monitor_back.webp');
-    const monitorTop = useLoader(TextureLoader, '/textures/studio/monitor_top.webp');
-    const monitorBottom = useLoader(TextureLoader, '/textures/studio/monitor_bottom.webp');
-    const monitorLeft = useLoader(TextureLoader, '/textures/studio/monitor_left.webp');
-    const monitorRight = useLoader(TextureLoader, '/textures/studio/monitor_right.webp');
-    const monitorBackPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/monitor_back_painted.webp');
-    const monitorTopPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/monitor_top_painted.webp');
-    const monitorBottomPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/monitor_bottom_painted.webp');
-    const monitorLeftPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/monitor_left_painted.webp');
-    const monitorRightPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/monitor_right_painted.webp');
-
-    // Load TV textures (YouTube) - shell + painted
-    const tvBack = useLoader(TextureLoader, '/textures/studio/tv_back.webp');
-    const tvTop = useLoader(TextureLoader, '/textures/studio/tv_top.webp');
-    const tvBottom = useLoader(TextureLoader, '/textures/studio/tv_bottom.webp');
-    const tvSide = useLoader(TextureLoader, '/textures/studio/tv_side.webp');
-    const tvBackPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/tv_back_painted.webp');
-    const tvTopPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/tv_top_painted.webp');
-    const tvBottomPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/tv_bottom_painted.webp');
-    const tvSidePainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/tv_side_painted.webp');
-
-    // Load Phone textures (TikTok) - shell + painted
-    const phoneBack = useLoader(TextureLoader, '/textures/studio/phone_back.webp');
-    const phoneSide = useLoader(TextureLoader, '/textures/studio/phone_side.webp');
-    const phoneBackPainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/phone_back_painted.webp');
-    const phoneSidePainted = useLoader(TextureLoader, isTouch ? dummyTex : '/textures/studio/phone_side_painted.webp');
-
-    // Build texture config for current device type
-    // Each entry: { sketch, painted } — if painted is null, that face won't have reveal
-    const faceConfig = useMemo(() => {
-        if (isBlogMonitor) {
-            return [
-                { sketch: monitorRight, painted: monitorRightPainted },    // +X
-                { sketch: monitorLeft, painted: monitorLeftPainted },      // -X
-                { sketch: monitorTop, painted: monitorTopPainted },        // +Y
-                { sketch: monitorBottom, painted: monitorBottomPainted },  // -Y
-                { sketch: frontTex, painted: frontPaintedTex },            // +Z front
-                { sketch: monitorBack, painted: monitorBackPainted },      // -Z
-            ];
-        } else if (isTvMonitor) {
-            return [
-                { sketch: tvSide, painted: tvSidePainted },       // +X
-                { sketch: tvSide, painted: tvSidePainted },       // -X
-                { sketch: tvTop, painted: tvTopPainted },          // +Y
-                { sketch: tvBottom, painted: tvBottomPainted },    // -Y
-                { sketch: frontTex, painted: frontPaintedTex },    // +Z front
-                { sketch: tvBack, painted: tvBackPainted },        // -Z
-            ];
-        } else if (isPhoneMonitor) {
-            return [
-                { sketch: phoneSide, painted: phoneSidePainted },  // +X
-                { sketch: phoneSide, painted: phoneSidePainted },  // -X
-                { sketch: phoneSide, painted: phoneSidePainted },  // +Y
-                { sketch: phoneSide, painted: phoneSidePainted },  // -Y
-                { sketch: frontTex, painted: frontPaintedTex },    // +Z front
-                { sketch: phoneBack, painted: phoneBackPainted },  // -Z
-            ];
+    const shape = item.platformConfig.shape;
+    const sides = SHELL_SIDES[shape];
+    const { shellPaths, paintedShell } = shellTextures(shape);
+    const loader = prints ? ArtworkLoader : TextureLoader;
+    const shell = useLoader(loader, prints ? paintedShell : isTouch ? shellPaths : [...shellPaths, ...paintedShell]);
+    const front = useLoader(loader, prints ? [item.paintedFrontTexture]
+        : isTouch ? [item.frontTexture] : [item.frontTexture, item.paintedFrontTexture]);
+    useLayoutEffect(() => {
+        if (prints) {
+            shell.forEach(colorTexture);
+            front.forEach(colorTexture);
         }
-        return null;
-    }, [
-        isBlogMonitor, isTvMonitor, isPhoneMonitor,
-        frontTex, frontPaintedTex,
-        monitorBack, monitorTop, monitorBottom, monitorLeft, monitorRight,
-        monitorBackPainted, monitorTopPainted, monitorBottomPainted, monitorLeftPainted, monitorRightPainted,
-        tvBack, tvTop, tvBottom, tvSide,
-        tvBackPainted, tvTopPainted, tvBottomPainted, tvSidePainted,
-        phoneBack, phoneSide, phoneBackPainted, phoneSidePainted
-    ]);
+    }, [shell, front]);
+    const faceConfig = useMemo(() => {
+        const unique = [...new Set(sides)];
+        const faces = sides.map(side => {
+            const index = unique.indexOf(side);
+            return { sketch: shell[index], painted: shell[index + unique.length] };
+        });
+        faces.splice(FRONT_FACE_INDEX, 0, { sketch: front[0], painted: prints ? front[0] : front[1] });
+        return faces;
+    }, [sides, shell, front]);
 
     // Painted materials for inner box (standard materials showing painted textures)
     const paintedMaterials = useMemo(() => {
-        if (!faceConfig) return null;
         return faceConfig.map(f => {
             const mat = new THREE.MeshBasicMaterial({
-                color: '#e0e0e0',
+                color: prints ? (f.painted ? '#fff' : enamel[shape]) : '#e0e0e0',
                 map: f.painted || f.sketch // Use sketch as fallback if no painted version
             });
             // Apply paint transition shader
@@ -770,13 +794,12 @@ const MonitorBlock = memo(({ item, meshRef, isSelected, onMonitorClick, disabled
             }
             return mat;
         });
-    }, [faceConfig, paintOnBeforeCompile]);
+    }, [faceConfig, paintOnBeforeCompile, shape]);
 
     // Sketch materials for outer box (standard materials, used for faces WITHOUT reveal)
     const sketchMaterials = useMemo(() => {
-        if (!faceConfig) return null;
         return faceConfig.map(f => {
-            const mat = new THREE.MeshBasicMaterial({ color: '#e0e0e0', map: f.sketch });
+            const mat = new THREE.MeshBasicMaterial({ color: prints ? enamel[shape] : '#e0e0e0', map: f.sketch });
             // Apply paint transition shader
             if (paintOnBeforeCompile) {
                 mat.onBeforeCompile = paintOnBeforeCompile;
@@ -786,13 +809,12 @@ const MonitorBlock = memo(({ item, meshRef, isSelected, onMonitorClick, disabled
             }
             return mat;
         });
-    }, [faceConfig, paintOnBeforeCompile]);
+    }, [faceConfig, paintOnBeforeCompile, shape]);
 
     // --- HOVER STATE MANAGEMENT (NO REACT RE-RENDERS!) ---
     const isHoveredRef = useRef(false);
 
     const updatePaintState = useCallback(() => {
-        if (!faceConfig) return;
 
         const shouldPaint = !isTouch && (isHoveredRef.current || isSelected);
         const targetProgress = shouldPaint ? 1.0 : 0.0;
@@ -822,24 +844,12 @@ const MonitorBlock = memo(({ item, meshRef, isSelected, onMonitorClick, disabled
                 if (paintedBoxRef.current) paintedBoxRef.current.visible = false;
             });
         }
-    }, [faceConfig, isSelected, isTouch]);
+    }, [matRefs, isSelected, isTouch]);
 
     // React to purely external changes (e.g., overlay closes and isSelected becomes false)
     useEffect(() => {
         updatePaintState();
     }, [isSelected, updatePaintState]);
-
-    if (!faceConfig) {
-        // Fallback for unknown platform
-        return (
-            <group ref={meshRef} position={[item.x, item.baseY, item.z]} rotation={[0, item.rot, 0]}>
-                <mesh>
-                    <boxGeometry args={[item.width, item.height, item.depth]} />
-                    <meshBasicMaterial color={item.platformConfig.color} />
-                </mesh>
-            </group>
-        );
-    }
 
     return (
         <group
@@ -880,7 +890,7 @@ const MonitorBlock = memo(({ item, meshRef, isSelected, onMonitorClick, disabled
                         // Keep the expensive brush reveal on the screen/front only.
                         // Side and back faces stay as regular sketch materials for a lighter infinite tower.
                         return (
-                            <revealMaterial color="#e0e0e0"
+                            <revealMaterial color={prints ? '#fff1cd' : '#e0e0e0'}
                                 key={`s${i}`}
                                 ref={matRefs[i]}
                                 attach={`material-${i}`}

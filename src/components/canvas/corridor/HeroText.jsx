@@ -4,11 +4,8 @@ import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 
 // Local fonts for sketch-style typography (TTF format required by troika)
-const RUBIK_SCRIBBLE_URL = '/fonts/RubikScribble-Regular.ttf';
-const CABIN_SKETCH_URL = '/fonts/CabinSketch-Regular.ttf';
-
-// Global flag - draw animation only happens ONCE per page load
-let hasPlayedDrawAnimation = false;
+const RUBIK_SCRIBBLE_URL = '/fonts/RubikScribble-Regular.woff';
+const CABIN_SKETCH_URL = '/fonts/CabinSketch-Regular.woff';
 
 /**
  * HeroText Component - Hand-drawn Style with Sketch Fonts
@@ -72,7 +69,7 @@ const HeroText = ({ position = [0, 0.3, 0] }) => {
     ], []);
 
     // Animation loop
-    useFrame((state, delta) => {
+    useFrame((state) => {
         if (!groupRef.current) return;
 
         const time = state.clock.elapsedTime;

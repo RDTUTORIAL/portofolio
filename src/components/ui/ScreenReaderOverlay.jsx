@@ -20,11 +20,10 @@ const ScreenReaderOverlay = () => {
 
             {/* Main accessible navigation */}
             <nav id="sr-main-nav" className="sr-only" aria-label="Portfolio rooms">
-                <h1>Danis — Web Developer Portfolio</h1>
                 <h2>Portfolio Navigation</h2>
 
                 {!hasEntered && (
-                    <p>Welcome to Danis' interactive 3D portfolio. Click or press Enter on the doors to enter.</p>
+                    <p>Welcome to Danis' interactive 3D portfolio. Select a door to enter, or use the text portfolio link for projects, services and contact details.</p>
                 )}
 
                 {hasEntered && !isInRoom && (

@@ -1,0 +1,46 @@
+.message-paper {
+    width: 604px;
+    height: 680px;
+    background: url('/textures/contact/paper_form.webp') center / 100% 100% no-repeat;
+    color: #202125;
+    font: 400 26px/1 'Cabin Sketch', sans-serif;
+    transform: rotate(-1deg);
+
+    input, textarea, button, [role="status"] {
+        position: absolute;
+        left: 12%;
+        width: 76%;
+        padding: 6px 14px;
+        height: 44px;
+        color: inherit;
+        font: inherit;
+        background: transparent;
+        border: none;
+    }
+
+    ::placeholder { color: #343434; }
+    input[name="email"] { top: 10.3%; }
+    input[name="subject"] { top: 19.3%; }
+    textarea { top: 29.8%; height: 50%; resize: none; font: 22px/25px Inter, sans-serif; }
+    [role="status"] { top: 81%; left: 5%; width: 90%; text-align: center; font: 600 21px/1.2 Inter, sans-serif; }
+    a { text-decoration: underline; color: #143e91; }
+    button {
+        left: 33%;
+        width: 34%;
+        top: 88%;
+        height: 8%;
+        background: url('/textures/contact/send_button.webp') center / 100% 100% no-repeat;
+        font-weight: 700;
+    }
+    button:hover, button:focus-visible { color: #164699; }
+    :focus { outline: 4px solid #1852ab; outline-offset: 2px; }
+    [aria-invalid="true"] { outline: 4px solid #982525; }
+}
+
+@media (max-width: 600px) {
+    .message-paper {
+        input, button { font-size: 29px; }
+        input { height: 54px; padding-block: 0; }
+        [role="status"] { font-size: 24px; }
+    }
+}

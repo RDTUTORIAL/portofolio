@@ -28,7 +28,8 @@ The main site is a Vite and React single-page application with a Three.js portfo
 - The full portfolio lives at `/`.
 - Confirmed public contact channels are GitHub, WhatsApp, Instagram, and Telegram.
 - `/card` is a direct URL route and must be mobile-first, touch-friendly, lightweight, and deep-linkable.
-- Do not publish an email address, LinkedIn profile, full surname, or other unconfirmed personal details.
+- Use Danis in the interface and Kadek Daniswara Bala Pradana for search, accessibility and sharing. The primary public origin is https://www.daniswara.cv.
+- Keep unconfirmed personal details, email addresses and LinkedIn profiles private.
 - Do not invent availability, metrics, testimonials, client claims, or years of experience for the card.
 
 ## Brand Commitments

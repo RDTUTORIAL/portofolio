@@ -1,4 +1,5 @@
-import { createElement, useEffect, useRef, useState } from 'react';
+import React, { createElement } from 'react';
+import { fullName, profiles, role } from '../data/profile.js';
 import {
   ArrowUpRight,
   Check,
@@ -8,127 +9,36 @@ import {
   TelegramLogo,
   WarningCircle,
   WhatsappLogo,
-} from '@phosphor-icons/react';
+} from '@phosphor-icons/react/ssr';
 
 const profileLinks = [
   {
     label: 'GitHub',
     detail: '@RDTUTORIAL',
-    href: 'https://github.com/RDTUTORIAL',
+    href: profiles.github,
     icon: GithubLogo,
   },
   {
     label: 'WhatsApp',
     detail: 'Direct message',
-    href: 'https://wa.me/6287856053716',
+    href: profiles.whatsapp,
     icon: WhatsappLogo,
   },
   {
     label: 'Instagram',
     detail: '@kd.dnswra',
-    href: 'https://www.instagram.com/kd.dnswra/',
+    href: profiles.instagram,
     icon: InstagramLogo,
   },
   {
     label: 'Telegram',
     detail: '@justinexx666',
-    href: 'https://t.me/justinexx666',
+    href: profiles.telegram,
     icon: TelegramLogo,
   },
 ];
 
-const shareLabels = {
-  idle: 'Share',
-  working: 'Opening',
-  shared: 'Shared',
-  copied: 'Copied',
-  error: 'Try again',
-};
-
-async function copyText(value) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(value);
-    return;
-  }
-
-  const field = document.createElement('textarea');
-  field.value = value;
-  field.setAttribute('readonly', '');
-  field.style.position = 'fixed';
-  field.style.opacity = '0';
-  document.body.appendChild(field);
-  field.select();
-  const copied = document.execCommand('copy');
-  field.remove();
-
-  if (!copied) {
-    throw new Error('Copy command failed');
-  }
-}
-
 function CardPage() {
-  const [shareState, setShareState] = useState('idle');
-  const resetTimer = useRef(null);
-
-  useEffect(() => () => {
-    window.clearTimeout(resetTimer.current);
-  }, []);
-
-  const settleShareState = (nextState) => {
-    window.clearTimeout(resetTimer.current);
-    setShareState(nextState);
-    resetTimer.current = window.setTimeout(() => setShareState('idle'), 2200);
-  };
-
-  const handleShare = async () => {
-    if (shareState === 'working') return;
-
-    setShareState('working');
-    const shareData = {
-      title: 'Danis | Creative Software Engineer',
-      text: 'Web engineering, AI, cybersecurity, IoT, and embedded systems.',
-      url: window.location.href,
-    };
-
-    try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-        settleShareState('shared');
-        return;
-      }
-
-      await copyText(shareData.url);
-      settleShareState('copied');
-    } catch (error) {
-      if (error?.name === 'AbortError') {
-        setShareState('idle');
-        return;
-      }
-
-      try {
-        await copyText(shareData.url);
-        settleShareState('copied');
-      } catch {
-        settleShareState('error');
-      }
-    }
-  };
-
-  const shareSucceeded = shareState === 'shared' || shareState === 'copied';
-  const ShareIcon = shareSucceeded
-    ? Check
-    : shareState === 'error'
-      ? WarningCircle
-      : ShareNetwork;
-
-  const liveMessage = shareState === 'shared'
-    ? 'Share sheet completed.'
-    : shareState === 'copied'
-      ? 'Card link copied.'
-      : shareState === 'error'
-        ? 'The card link could not be copied. Try again.'
-        : '';
-
   return (
     <div className="card-page">
       <a className="card-skip-link" href="#profile-links">
@@ -138,18 +48,17 @@ function CardPage() {
       <main className="card-sheet" aria-labelledby="card-name">
         <header className="card-toolbar" aria-label="Card actions">
           <button
-            className={`card-share card-share--${shareState}`}
+            className="card-share card-share--idle"
             type="button"
-            onClick={handleShare}
-            disabled={shareState === 'working'}
-            aria-label={`${shareLabels[shareState]} this profile card`}
+            aria-label="Share this profile card"
+            disabled
           >
-            <ShareIcon size={19} weight="bold" aria-hidden="true" />
-            <span>{shareLabels[shareState]}</span>
+            <ShareNetwork size={19} weight="bold" aria-hidden="true" />
+            <Check size={19} weight="bold" aria-hidden="true" className="share-success" />
+            <WarningCircle size={19} weight="bold" aria-hidden="true" className="share-error" />
+            <span>Share</span>
           </button>
-          <span className="card-live-region" aria-live="polite" aria-atomic="true">
-            {liveMessage}
-          </span>
+          <span className="card-live-region" aria-live="polite" aria-atomic="true" />
         </header>
 
         <div>
@@ -166,8 +75,8 @@ function CardPage() {
             />
 
             <div className="card-profile__identity">
-              <h1 id="card-name">DANIS</h1>
-              <p className="card-profile__role">Creative Software Engineer</p>
+              <h1 id="card-name">DANIS<span className="card-visually-hidden"> — {fullName}</span></h1>
+              <p className="card-profile__role">{role}</p>
             </div>
 
             <p className="card-profile__bio">

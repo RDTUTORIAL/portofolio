@@ -1,7 +1,10 @@
-import { useState, useCallback, useRef } from 'react';
+import { printArt } from '../../../config/texturePreloadList';
+import { lazy, Suspense, useState, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 
 import CorridorSegment, { SEGMENT_LENGTH } from './CorridorSegment';
+
+const Greeting = printArt ? lazy(() => import('./salah-cetak/Greeting')) : null;
 
 /**
  * Wrapper to toggle segment visibility based on camera position.
@@ -49,50 +52,33 @@ const SegmentVisibilityWrapper = ({ children, segmentIndex }) => {
  * (used during entrance to avoid duplicate doors while keeping content preloaded)
  */
 const InfiniteCorridorManager = ({
-    onDoorEnter,
     hideDoorsForSegments = [], // Segments that should hide their SegmentDoors
     clipSegmentNeg1 = false, // Whether to clip segment -1 at EntranceDoors
     setCameraOverride // Function to take over camera control
 }) => {
     const { camera } = useThree();
-    // Pre-mount segments 0 and 1 so shaders compile during preloader.
-    // Segment -1 is NOT pre-mounted to avoid visual collision with entrance doors.
-    // It mounts dynamically when camera reaches entrance (behind camera = invisible stutter).
-    const [activeSegments, setActiveSegments] = useState([0, 1]);
+    // The entrance starts in segment -1. Keep only the visible corridor and
+    // its approach mounted until the camera is free to travel in either direction.
+    const [segment, setSegment] = useState(-1);
+    const activeSegments = clipSegmentNeg1 ? [-1, 0] : [segment - 1, segment, segment + 1];
 
-    // Calculate which segment the camera is in
-    const getSegmentFromZ = useCallback((z) => {
-        return Math.floor((10 - z) / SEGMENT_LENGTH);
-    }, []);
-
-    // Update active segments based on camera position
     useFrame(() => {
-        const currentSegment = getSegmentFromZ(camera.position.z);
-
-        // Render previous, current, and next segment
-        const shouldBeActive = [
-            currentSegment - 1,
-            currentSegment,
-            currentSegment + 1
-        ];
-
-        // Check if we need to update
-        const needsUpdate = shouldBeActive.some(seg => !activeSegments.includes(seg)) ||
-            activeSegments.some(seg => !shouldBeActive.includes(seg));
-
-        if (needsUpdate) {
-            setActiveSegments(shouldBeActive);
-        }
+        const current = Math.floor((10 - camera.position.z) / SEGMENT_LENGTH);
+        if (current !== segment) setSegment(current);
     });
 
     return (
         <group>
+            {Greeting && (
+                <Suspense fallback={null}>
+                    <Greeting segmentLength={SEGMENT_LENGTH} />
+                </Suspense>
+            )}
             {activeSegments.map((segmentIndex) => (
                 <SegmentVisibilityWrapper key={`seg-wrap-${segmentIndex}`} segmentIndex={segmentIndex}>
                     <CorridorSegment
                         key={`segment-${segmentIndex}`}
                         segmentIndex={segmentIndex}
-                        onDoorEnter={onDoorEnter}
                         hideSegmentDoors={hideDoorsForSegments.includes(segmentIndex)}
                         zClip={clipSegmentNeg1 && segmentIndex === -1 ? 22 : 100000}
                         setCameraOverride={setCameraOverride}

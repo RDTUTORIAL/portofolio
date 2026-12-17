@@ -1,3 +1,4 @@
+import { printArt } from '../../../../config/texturePreloadList';
 import { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
@@ -6,18 +7,15 @@ import * as THREE from 'three';
 // ============================================
 // CONFIG
 // ============================================
-const PARTICLE_COUNT = 60;
-const MIN_RADIUS = 4;
-const MAX_RADIUS = 12;
 const VERTICAL_SPREAD = 25;
-const BASE_OPACITY = 0.18;
+const BASE_OPACITY = printArt ? 0.31 : 0.18;
 
 // Thresholds for seamless loop
 const LOOP_BOTTOM = -15;
 const LOOP_TOP = 15;
 const LOOP_HEIGHT = LOOP_TOP - LOOP_BOTTOM;
 
-// Symbol definitions with their visual weight
+// Use only glyphs in the local Cabin Sketch font to avoid remote font lookups.
 const SYMBOLS = [
     // Code brackets - larger
     { text: '{/}', size: 0.8, weight: 2 },
@@ -40,17 +38,17 @@ const SYMBOLS = [
     { text: '00', size: 0.35, weight: 2 },
 
     // Arrows & misc
-    { text: '↑', size: 0.4, weight: 2 },
-    { text: '→', size: 0.4, weight: 1 },
-    { text: '←', size: 0.4, weight: 1 },
+    { text: '^', size: 0.4, weight: 2 },
+    { text: '->', size: 0.4, weight: 1 },
+    { text: '<-', size: 0.4, weight: 1 },
     { text: '×', size: 0.3, weight: 2 },
     { text: '•', size: 0.25, weight: 3 },
-    { text: '○', size: 0.3, weight: 2 },
+    { text: 'o', size: 0.3, weight: 2 },
 
     // Pixel-like patterns
-    { text: '▪▪\n▪', size: 0.25, weight: 2 },
-    { text: '▪ ▪\n ▪', size: 0.25, weight: 1 },
-    { text: '▪▪▪', size: 0.2, weight: 2 },
+    { text: '••', size: 0.25, weight: 2 },
+    { text: '• •', size: 0.25, weight: 1 },
+    { text: '•••', size: 0.2, weight: 2 },
 ];
 
 // Weighted random selection
@@ -66,8 +64,7 @@ const getRandomSymbol = () => {
 };
 
 // Generate particle data once
-// Generate particle data once
-const generateParticles = () => {
+const generateParticles = (count) => {
     const particles = [];
 
     // Bounds for 2D plane
@@ -75,7 +72,7 @@ const generateParticles = () => {
     const Z_MIN = -4; // Behind monitors (monitors at ~ +/- 2.2 radius)
     const Z_MAX = -8; // Further back
 
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
+    for (let i = 0; i < count; i++) {
         const symbol = getRandomSymbol();
 
         // Random 3D position in a flat plane interaction volume
@@ -90,8 +87,9 @@ const generateParticles = () => {
             initialX: x, // Store for logic
             z: z,        // Store for logic
             initialY: y,
+            offsetY: 0,
             rotation: Math.random() * Math.PI * 2,
-            driftSpeed: 0.1 + Math.random() * 0.2,
+            driftSpeed: 0.4 + Math.random() * 0.45,
             rotationSpeed: (Math.random() - 0.5) * 0.3,
             parallaxFactor: 0.3 + Math.random() * 0.7,
             phaseOffset: Math.random() * Math.PI * 2,
@@ -104,15 +102,12 @@ const generateParticles = () => {
 
 // Main component - receives REFS from parent for smooth animation
 // fallOffsetRef is now VELOCITY (fallSpeed), not cumulative offset!
-const FloatingCodeParticles = ({ towerRotationRef, fallOffsetRef }) => {
-    const particles = useMemo(() => generateParticles(), []);
+const FloatingCodeParticles = ({ count, towerRotationRef, fallOffsetRef }) => {
+    const particles = useMemo(() => generateParticles(count), [count]);
     const meshRefs = useRef([]);
 
     // Track interpolated values for smoothing
     const smoothRotation = useRef(0);
-
-    // Track cumulative Y offset for each particle (never resets!)
-    const particleYOffsets = useRef(particles.map(() => 0));
 
     // Single useFrame for ALL particles
     useFrame((state, delta) => {
@@ -135,21 +130,21 @@ const FloatingCodeParticles = ({ towerRotationRef, fallOffsetRef }) => {
 
             // --- VERTICAL MOVEMENT (Unchanged) ---
             // Accumulate Y offset based on velocity
-            particleYOffsets.current[index] -= fallVelocity * delta * particle.parallaxFactor * 1.5;
+            particle.offsetY -= fallVelocity * delta * particle.parallaxFactor * 1.5;
 
             // Gentle floating motion
             const floatY = Math.sin(time * particle.driftSpeed + particle.phaseOffset) * 0.3;
 
             // Calculate final Y position
-            let finalY = particle.initialY + particleYOffsets.current[index] + floatY;
+            let finalY = particle.initialY + particle.offsetY + floatY;
 
             // START: Vertical Loop
             while (finalY < LOOP_BOTTOM) {
-                particleYOffsets.current[index] += LOOP_HEIGHT;
+                particle.offsetY += LOOP_HEIGHT;
                 finalY += LOOP_HEIGHT;
             }
             while (finalY > LOOP_TOP) {
-                particleYOffsets.current[index] -= LOOP_HEIGHT;
+                particle.offsetY -= LOOP_HEIGHT;
                 finalY -= LOOP_HEIGHT;
             }
             mesh.position.y = finalY;
@@ -202,11 +197,11 @@ const FloatingCodeParticles = ({ towerRotationRef, fallOffsetRef }) => {
                     ref={(el) => { meshRefs.current[index] = el; }}
                     position={particle.position}
                     fontSize={particle.symbol.size}
-                    color="#1a1a1a"
+                    color={printArt ? '#b2fcff' : '#1a1a1a'}
                     anchorX="center"
                     anchorY="middle"
                     fillOpacity={particle.opacity}
-                    font="/fonts/CabinSketch-Bold.ttf"
+                    font="/fonts/CabinSketch-Bold.woff"
                 >
                     {particle.symbol.text}
                 </Text>

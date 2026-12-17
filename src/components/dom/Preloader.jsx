@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { createPaperTear } from './paperTear';
+import { useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { useAudio } from '../../context/AudioManager';
@@ -96,57 +97,8 @@ const percentageStyle = {
 };
 
 const Preloader = ({ onComplete, ready }) => {
-  const [isDone, setIsDone] = useState(false);
 
-  // Custom throttled progress state to prevent React 'Maximum update depth exceeded'
-  const [realProgress, setRealProgress] = useState(0);
-  const [active, setActive] = useState(true);
-
-  useEffect(() => {
-    let t = 0;
-    const origOnStart = THREE.DefaultLoadingManager.onStart;
-    const origOnProgress = THREE.DefaultLoadingManager.onProgress;
-    const origOnLoad = THREE.DefaultLoadingManager.onLoad;
-
-    THREE.DefaultLoadingManager.onStart = (url, loaded, total) => {
-      setActive(true);
-      origOnStart?.(url, loaded, total);
-    };
-
-    THREE.DefaultLoadingManager.onProgress = (url, loaded, total) => {
-      cancelAnimationFrame(t);
-      t = requestAnimationFrame(() => {
-        setRealProgress((loaded / total) * 100);
-      });
-      origOnProgress?.(url, loaded, total);
-    };
-
-    THREE.DefaultLoadingManager.onLoad = () => {
-      cancelAnimationFrame(t);
-      setRealProgress(100);
-      setActive(false);
-      
-      const loadEnd = performance.now();
-      const loadDuration = ((loadEnd - loadStartTime.current) / 1000).toFixed(2);
-      // console.info(`📦 Assets Loaded: ${loadDuration}s`);
-      
-      origOnLoad?.();
-    };
-
-    return () => {
-      THREE.DefaultLoadingManager.onStart = origOnStart;
-      THREE.DefaultLoadingManager.onProgress = origOnProgress;
-      THREE.DefaultLoadingManager.onLoad = origOnLoad;
-    };
-  }, []);
-
-  const { play } = useAudio();
-  // Track audio handle to stop loop
-  const pencilSoundRef = useRef(null);
-
-  // Performance Tracking
-  const loadStartTime = useRef(performance.now());
-
+  const { playTear } = useAudio();
   // Use refs for animation targets
   const containerRef = useRef(null);
   const leftHalfRef = useRef(null);
@@ -156,207 +108,57 @@ const Preloader = ({ onComplete, ready }) => {
   const textLeftRef = useRef(null);
   const textRightRef = useRef(null);
 
-  // Track visual progress entirely in refs to skip React renders 60x/sec!
-  const [targetProgress, setTargetProgress] = useState(0);
-  const displayProgressRef = useRef(0);
   const trackerRef = useRef({ val: 0 });
-  const readyRef = useRef(ready);
 
-  useEffect(() => { readyRef.current = ready; }, [ready]);
-
-  // ----------------------------------------
-  // GENERATE TEAR PATH
-  // ----------------------------------------
-  const tearPoints = useMemo(() => {
-    const points = [];
-    const segments = 12; // Fewer segments
-
-    points.push([50, 0]);
-
-    for (let i = 1; i < segments; i++) {
-      const y = (i / segments) * 100;
-      const xOffset = (Math.random() - 0.5) * 6;
-      const x = 50 + xOffset;
-      points.push([x, y]);
-    }
-
-    points.push([50, 100]);
-    return points;
-  }, []);
-
-  const svgPathData = useMemo(() => {
-    return tearPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]} `).join(' ');
-  }, [tearPoints]);
-
-  const leftClipPoly = useMemo(() => {
-    let poly = '0% 0%, ';
-    tearPoints.forEach(p => { poly += `${p[0]}% ${p[1]}%, `; });
-    poly += '0% 100%';
-    return `polygon(${poly})`;
-  }, [tearPoints]);
-
-  const rightClipPoly = useMemo(() => {
-    let poly = '100% 0%, ';
-    poly += '100% 100%, ';
-    [...tearPoints].reverse().forEach(p => { poly += `${p[0]}% ${p[1]}%, `; });
-    return `polygon(${poly.slice(0, -2)})`;
-  }, [tearPoints]);
-
-
-  // ----------------------------------------
-  // SMOOTH LOADING LOGIC
-  // ----------------------------------------
-  useEffect(() => {
-    let newTarget = 0;
-    if (active) {
-      newTarget = (realProgress / 100) * 85;
-    } else {
-      if (ready) {
-        newTarget = 100;
-      } else {
-        newTarget = 90;
-      }
-    }
-
-    setTargetProgress(prev => Math.max(prev, newTarget));
-  }, [realProgress, active, ready]);
-
-  // Handle Pencil Sound & Exit checking dynamically
-  const checkProgressTriggers = (val) => {
-    // Pencil Sound
-    if (val < 99 && !pencilSoundRef.current) {
-      pencilSoundRef.current = play('pencil', { loop: true, volume: 0.5 });
-    }
-    else if (val >= 99 && pencilSoundRef.current) {
-      pencilSoundRef.current.stop();
-      pencilSoundRef.current = null;
-    }
-
-    // Exit phase
-    if (val >= 99.5 && readyRef.current && !exitStarted.current) {
-      exitStarted.current = true;
-      startExit();
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      if (pencilSoundRef.current) {
-        pencilSoundRef.current.stop();
-        pencilSoundRef.current = null;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const distance = targetProgress - displayProgressRef.current;
-    let duration = 0.5;
-
-    if (distance > 60) {
-      duration = 1.5;
-    } else if (distance > 30) {
-      duration = 1.0;
-    } else if (distance > 10) {
-      duration = 0.6;
-    } else if (distance > 0) {
-      duration = 0.4;
-    }
-
-    gsap.to(trackerRef.current, {
-      val: targetProgress,
-      duration: duration,
-      ease: "power2.out",
-      overwrite: true, // Auto kill previous tweens on trackerRef
-      onUpdate: () => {
-        const val = trackerRef.current.val;
-        displayProgressRef.current = val;
-
-        const safeProgress = Math.min(100, Math.max(0, val));
-        const strokeDashoffset = 120 - (120 * safeProgress) / 100;
-        const percentageText = `${Math.round(safeProgress)}%`;
-
-        // Direct DOM manipulation - BYPASS React Render!
-        if (textLeftRef.current) textLeftRef.current.innerText = percentageText;
-        if (textRightRef.current) textRightRef.current.innerText = percentageText;
-        if (pathLeftRef.current) pathLeftRef.current.style.strokeDashoffset = strokeDashoffset;
-        if (pathRightRef.current) pathRightRef.current.style.strokeDashoffset = strokeDashoffset;
-
-        checkProgressTriggers(val);
-      }
-    });
-
-  }, [targetProgress]);
-
-
-  // ----------------------------------------
-  // EXIT SEQUENCE
-  // ----------------------------------------
-  const exitStarted = useRef(false);
-
-  // Fallback trigger if ready becomes true AFTER 99.5% reached
-  useEffect(() => {
-    if (displayProgressRef.current >= 99.5 && ready && !exitStarted.current) {
-      exitStarted.current = true;
-      startExit();
-    }
-  }, [ready]);
-
-  const startExit = () => {
-    exitStarted.current = true;
-
-    if (pencilSoundRef.current) {
-      pencilSoundRef.current.stop();
-      pencilSoundRef.current = null;
-    }
-    play('tear', { volume: 0.8 });
-
-    const tl = gsap.timeline({
-      onComplete: () => {
-        setIsDone(true);
-        
-        const exitEnd = performance.now();
-        const totalDuration = ((exitEnd - loadStartTime.current) / 1000).toFixed(2);
-        // console.group("⏱️ Portfolio Loading Performance");
-        // console.log(`- Start: %c${loadStartTime.current.toFixed(0)}ms`, "color: #888");
-        // console.log(`- Total Duration: %c${totalDuration}s`, "color: #00ff00; font-weight: bold;");
-        // console.groupEnd();
-        
-        onComplete?.();
-      }
-    });
-
-    // 1. Quick pause before tear
-    tl.to({}, { duration: 0.1 });
-
-    // 2. Tear Apart
-    tl.to(leftHalfRef.current, {
-      xPercent: -100,
-      rotation: -2,
-      duration: 1.8,
-      ease: "power3.inOut"
-    }, 'tear');
-
-    tl.to(rightHalfRef.current, {
-      xPercent: 100,
-      rotation: 2,
-      duration: 1.8,
-      ease: "power3.inOut"
-    }, 'tear');
-
-    // 3. Fade container
-    tl.to(containerRef.current, {
-      opacity: 0,
-      duration: 0.5
-    }, '-=0.5');
-  };
-
-  if (isDone) return null;
+  const [{ svgPathData, leftClipPoly, rightClipPoly }] = useState(createPaperTear);
 
   const pathLength = 120;
-  // Initialize values
-  const safeProgress = Math.min(100, Math.max(0, displayProgressRef.current));
-  const strokeDashoffset = pathLength - (pathLength * safeProgress) / 100;
-  const percentageText = `${Math.round(safeProgress)}%`;
+  useEffect(() => {
+    const tracker = trackerRef.current;
+    const manager = THREE.DefaultLoadingManager;
+    const previous = manager.onProgress;
+    let tween;
+    let timeline;
+    let target = tracker.val;
+    let frame;
+
+    function draw() {
+      const offset = pathLength * (1 - tracker.val / 100);
+      const percentage = Math.round(tracker.val) + '%';
+      textLeftRef.current.textContent = textRightRef.current.textContent = percentage;
+      pathLeftRef.current.style.strokeDashoffset = pathRightRef.current.style.strokeDashoffset = offset;
+    }
+
+    function advance(value) {
+      if (value <= target) return;
+      target = value;
+      tween?.kill();
+      tween = gsap.to(tracker, { val: target, duration: 0.4, ease: 'power2.out', onUpdate: draw });
+    }
+
+    if (!ready) {
+      manager.onProgress = (url, loaded, total) => {
+        previous?.(url, loaded, total);
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => advance(90 * loaded / total));
+      };
+    } else {
+      // Scene commit is authoritative even when cached textures finished before mount.
+      timeline = gsap.timeline({ onComplete });
+      timeline.to(tracker, { val: 100, duration: 0.4, ease: 'power2.out', onUpdate: draw });
+      timeline.call(() => playTear(0.8));
+      timeline.to(leftHalfRef.current, { xPercent: -100, rotation: -2, duration: 1.8, ease: 'power3.inOut' }, 'tear');
+      timeline.to(rightHalfRef.current, { xPercent: 100, rotation: 2, duration: 1.8, ease: 'power3.inOut' }, 'tear');
+      timeline.to(containerRef.current, { opacity: 0, duration: 0.5 }, '-=0.5');
+    }
+
+    return () => {
+      if (!ready) manager.onProgress = previous;
+      cancelAnimationFrame(frame);
+      tween?.kill();
+      timeline?.kill();
+    };
+  }, [ready, onComplete, playTear]);
 
   return (
     <div className="preloader" ref={containerRef}>
@@ -368,12 +170,12 @@ const Preloader = ({ onComplete, ready }) => {
       >
         {/* Content: Percentage & Line */}
         <div className="preloader__percentage" style={percentageStyle}>
-          <span ref={textLeftRef}>{percentageText}</span>
+          <span ref={textLeftRef}>0%</span>
           <RingLoader />
         </div>
 
         {/* SVG is now INSIDE the clipped half */}
-        <TearLineSVG pathRef={pathLeftRef} svgPathData={svgPathData} pathLength={pathLength} strokeDashoffset={strokeDashoffset} />
+        <TearLineSVG pathRef={pathLeftRef} svgPathData={svgPathData} pathLength={pathLength} strokeDashoffset={pathLength} />
       </div>
 
       {/* RIGHT HALF */}
@@ -384,12 +186,12 @@ const Preloader = ({ onComplete, ready }) => {
       >
         {/* Content: Percentage & Line */}
         <div className="preloader__percentage" style={percentageStyle}>
-          <span ref={textRightRef}>{percentageText}</span>
+          <span ref={textRightRef}>0%</span>
           <RingLoader />
         </div>
 
         {/* SVG is now INSIDE the clipped half */}
-        <TearLineSVG pathRef={pathRightRef} svgPathData={svgPathData} pathLength={pathLength} strokeDashoffset={strokeDashoffset} />
+        <TearLineSVG pathRef={pathRightRef} svgPathData={svgPathData} pathLength={pathLength} strokeDashoffset={pathLength} />
       </div>
     </div>
   );

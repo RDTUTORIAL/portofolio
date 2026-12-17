@@ -1,8 +1,16 @@
-import { useRef, useState, useEffect, useCallback } from 'react';
+import { printArt } from '../../../../config/texturePreloadList';
+import PaperModel from '../../art/PaperModel';
+import RoomCat from '../../art/RoomCat';
+import { usePerformance } from '../../../../context/PerformanceContext';
+import { sketchbook } from '../../../../config/sceneArt';
+import useDecoration from '../../../../hooks/useDecoration';
+import bottle from '../../art/bottle.webp';
+import RoomNotes from '../RoomNotes';
+import { profiles } from '../../../../data/profile';
+import { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Text, PositionalAudio } from '@react-three/drei';
+import { Text, PositionalAudio, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
-import gsap from 'gsap';
 import MessagePaper from './MessagePaper';
 import SocialBarrel from './SocialBarrel';
 import { useScene } from '../../../../context/SceneContext';
@@ -10,21 +18,46 @@ import GalleryClouds from '../Gallery/GalleryClouds';
 import { useAchievements } from '../../../../context/AchievementsContext';
 import { useAudio } from '../../../../context/AudioManager';
 
-// ============================================
-// ============================================
-// 🌊 CONTACT ROOM v2 - MESSAGE IN A BOTTLE
-// Immersive experience: write message, roll into bottle, throw
-// ============================================
-import { useTexture } from '@react-three/drei';
 import { usePaintMaterial } from '../Gallery/usePaintMaterial';
 
+const prints = printArt?.rooms.contact;
+
+function configureWaterfront([sea, pier]) {
+    if (sea) {
+        sea.wrapS = sea.wrapT = THREE.MirroredRepeatWrapping;
+        if (prints) sea.repeat.set(7, 3);
+        else sea.repeat.set(6, 4);
+    }
+    pier.wrapS = pier.wrapT = THREE.RepeatWrapping;
+    pier.center.set(0.5, 0.5);
+    pier.rotation = Math.PI / 2;
+}
+
+function usePrintedWaterfront() {
+    const pier = useTexture('/textures/contact/molo.webp');
+    const sea = useDecoration(prints.sea);
+    const coast = useDecoration(prints.coast);
+    useLayoutEffect(() => configureWaterfront([sea, pier]), [sea, pier]);
+    return [sea, pier, coast];
+}
+
+function useOriginalWaterfront() {
+    return useTexture([
+        '/textures/contact/faletopdown.webp',
+        '/textures/contact/molo.webp',
+        sketchbook ? '/textures/sketchbook/lighthouse.webp' : '/textures/contact/latarnia.webp',
+        sketchbook ? '/textures/sketchbook/paper-boat.webp' : '/textures/contact/statek.webp',
+    ], configureWaterfront);
+}
+
+const useWaterfront = prints ? usePrintedWaterfront : useOriginalWaterfront;
 const WAVE_LAYERS = 4;
 
 // ============================================
 // ⚙️ AUDIO SETTINGS - TWEAK HERE
 // Edytuj te wartości, aby zmienić głośność i zasięg słyszalności szumu morza
 // ============================================
-export const AUDIO_SETTINGS = {
+const AUDIO_SETTINGS = {
     volume: 2,
     distance: 2,           // Dystans, od którego dźwięk zaczyna cichnąć (refDistance)
     rolloff: 1.2           // Szybkość cichnięcia (rolloffFactor)
@@ -34,7 +67,7 @@ export const AUDIO_SETTINGS = {
 // ⚙️ LATARNIA SETTINGS - TWEAK HERE
 // Edytuj te wartości, aby zmienić pozycję, obrót i wielkość latarni
 // ============================================
-export const LATARNIA_SETTINGS = {
+const LATARNIA_SETTINGS = {
     // Pozycja: [lewo/prawo (X), góra/dół (Y), tył/przód (Z)]
     position: [-10, 5, -20],
 
@@ -49,7 +82,7 @@ export const LATARNIA_SETTINGS = {
 // ⚙️ STATEK SETTINGS - TWEAK HERE
 // Edytuj te wartości, aby zmienić pozycję, obrót i wielkość statku
 // ============================================
-export const STATEK_SETTINGS = {
+const STATEK_SETTINGS = {
     // Pozycja: [lewo/prawo (X), góra/dół (Y), tył/przód (Z)]
     position: [0, 1.6, -15],
 
@@ -80,21 +113,84 @@ const CAMERA_SETTINGS = {
     lerpSpeed: 2.5
 };
 
-// Experience phases
-const PHASE = {
-    ENTERING: 'entering',      // Camera entering room, looking at menu
-    LOOKING_DOWN: 'looking_down', // Camera animating to look at dock
-    WRITING: 'writing',        // User writing on paper
-    ROLLING: 'rolling',        // Paper rolling into bottle
-    HOLDING: 'holding',        // Camera holding bottle, looking at sea
-    THROWING: 'throwing',      // Bottle being thrown
-    DONE: 'done'               // Bottle floating away
-};
+function MailBoat({ delivered, writing, mobile, onArrival }) {
+    const { reducedMotion } = usePerformance();
+    const boat = useRef();
+    const model = useRef();
+    const elapsed = useRef(0);
 
-const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
+    useFrame(({ clock }, dt) => {
+        if (!boat.current) return;
+        // The confirmation is immediate. The voyage starts when the GLB is on screen.
+        if (delivered && model.current) {
+            elapsed.current += Math.min(dt, 0.1);
+            if (elapsed.current >= 6.5) onArrival();
+        } else {
+            elapsed.current = 0;
+        }
+        const t = Math.min(1, elapsed.current / 6);
+        const swell = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 1.65);
+        const x = mobile ? 0 : 7.4;
+        const y = THREE.MathUtils.lerp(mobile ? 2.2 : 1.54, 3.48, t);
+        boat.current.position.set(x + (mobile ? 2.1 : 3) * t, y + 0.1 * swell, -13 - 6 * t);
+        boat.current.rotation.z = swell * 0.035;
+        boat.current.scale.setScalar(mobile ? 0.74 : 1);
+    });
+    const sleeping = <RoomCat room="contact" width={2.35} depthWrite />;
+    if (writing) return (
+        <RoomCat room="contact" width={mobile ? 0.39 : 0.78} rotation-x={-1.16}
+            position={mobile ? [0.45, 0.13, 1.16] : [1.72, -0.08, 1.69]} depthWrite />
+    );
+    return (
+        <group ref={boat}>
+            {delivered
+                ? <PaperModel ref={model} url={prints.model} scale={1.5} position-y={-0.47} rotation-y={-0.29} fallback={sleeping} />
+                : sleeping}
+        </group>
+    );
+}
+
+function MessageBottle() {
+    const map = useDecoration(bottle);
+    const body = useRef();
+    const elapsed = useRef(0);
+    useFrame(({ clock }, delta) => {
+        if (!body.current) return;
+        elapsed.current += Math.min(0.1, delta);
+        const t = Math.min(1, elapsed.current / 6);
+        const phase = clock.elapsedTime * 0.8;
+        body.current.position.set(
+            -0.35 - 2.4 * t,
+            -0.65 + Math.sin(phase) * 0.15 + 0.9 * t,
+            1 - 12 * t,
+        );
+        body.current.rotation.z = -0.25 + Math.cos(phase) * 0.18;
+        body.current.scale.setScalar(Math.min(1, t * 8, (1 - t) * 5));
+    });
+    if (!map) return null;
+    return (
+        <mesh ref={body}>
+            <planeGeometry args={[0.68, 0.84]} />
+            <meshBasicMaterial map={map} transparent depthWrite={false} />
+        </mesh>
+    );
+}
+
+const ContactRoom = ({ showRoom, onReady, isExiting }) => {
     const { camera } = useThree();
-    const { isTeleporting } = useScene();
-    const { showTutorial, unlockAchievement, hidePopup } = useAchievements();
+    const { isTeleporting, exitRequested, currentRoom } = useScene();
+    const { motion, reducedMotion } = usePerformance();
+    const [sent, setSent] = useState(false);
+    const [animateDelivery, setAnimateDelivery] = useState(false);
+    if (animateDelivery && !motion.animate) setAnimateDelivery(false);
+    const active = currentRoom === 'contact' && !isTeleporting && !isExiting && !exitRequested;
+    const horizon = useRef(new THREE.Euler());
+    useEffect(() => {
+        if (!sent) return;
+        const timer = setTimeout(() => setSent(false), 6500);
+        return () => clearTimeout(timer);
+    }, [sent]);
+    const { unlockAchievement, hidePopup } = useAchievements();
     const { globalVolume, isMuted } = useAudio();
     const effectiveVolume = isMuted ? 0 : AUDIO_SETTINGS.volume * globalVolume;
 
@@ -111,32 +207,7 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         }
     }, [isExiting, isTeleporting, hidePopup]);
 
-    // Load Sea Texture
-    const seaTexture = useTexture("/textures/contact/faletopdown.webp");
-    // Load Molo Texture
-    const moloTexture = useTexture("/textures/contact/molo.webp");
-    // Load Latarnia Texture
-    const latarniaTexture = useTexture("/textures/contact/latarnia.webp");
-    // Load Statek Texture
-    const statekTexture = useTexture("/textures/contact/statek.webp");
-
-
-    // Configure texture repeating (1:1 scale)
-    useEffect(() => {
-        if (seaTexture) {
-            seaTexture.wrapS = seaTexture.wrapT = THREE.MirroredRepeatWrapping;
-            seaTexture.repeat.set(6, 4);
-            seaTexture.needsUpdate = true;
-        }
-
-        if (moloTexture) {
-            moloTexture.wrapS = moloTexture.wrapT = THREE.RepeatWrapping;
-            moloTexture.center.set(0.5, 0.5);
-            moloTexture.rotation = Math.PI / 2;
-            moloTexture.repeat.set(1, 1);
-            moloTexture.needsUpdate = true;
-        }
-    }, [seaTexture, moloTexture]);
+    const [seaTexture, moloTexture, latarniaTexture, statekTexture] = useWaterfront();
 
     useEffect(() => {
         // Change to YXZ smoothly on mount for proper head nodding, 
@@ -161,30 +232,23 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         noiseAxes: 'yz'
     });
 
-    const [isTransitioning, setIsTransitioning] = useState(false);
-
     const wasTeleportedRef = useRef(false);
     useEffect(() => {
         if (isTeleporting) wasTeleportedRef.current = true;
     }, [isTeleporting]);
 
     useEffect(() => {
-        if (showRoom && !isWarmup) {
+        if (showRoom) {
             if (wasTeleportedRef.current || isTeleporting) {
-                uniformsData.uPaintProgress.value = 1.0;
-                setIsTransitioning(false);
+                resetPaint(1);
             } else {
-                setIsTransitioning(true);
                 resetPaint();
                 animatePaint(0.2, 2.5);
-                setTimeout(() => {
-                    setIsTransitioning(false);
-                }, 2700);
             }
         } else {
-            uniformsData.uPaintProgress.value = 1.0;
+            resetPaint(1);
         }
-    }, [showRoom, isWarmup, isTeleporting]);
+    }, [showRoom, isTeleporting, animatePaint, resetPaint]);
 
     // Track if we've signaled ready
     const hasSignaledReady = useRef(false);
@@ -192,93 +256,23 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     const FRAMES_TO_WAIT = 5;
 
     // Phase state
-    const [currentPhase, setCurrentPhase] = useState(PHASE.ENTERING);
     const [showSelection, setShowSelection] = useState(true);
+    if (isTeleporting && !showSelection) setShowSelection(true);
 
-    const hasAnimatedDown = useRef(false);
-    // Latch exit state to prevent glitch
-    const hasExitTriggered = useRef(false);
-    if (isExiting && !hasExitTriggered.current) {
-        hasExitTriggered.current = true;
-        // Do NOT reorder to XYZ here. Let DoorSection's GSAP animate camera back to the door
-        // while remaining in YXZ order. This prevents "neck snapping" because interpolating 
-        // to X=0 in YXZ order naturally lifts the head up without twisting the neck.
-    }
-
-    // Refs for animations
     const waveRefs = useRef([]);
-    const statekRef = useRef(); // Ref for ship animation
-
-    // Target rotation values
-    const targetRotX = useRef(0);
-    const targetRotY = useRef(0);
-    const targetRotZ = useRef(0);
-
-    // Reset camera rotation when teleporting starts
-    useEffect(() => {
-        if (isTeleporting) {
-            hasAnimatedDown.current = false;
-            hasExitTriggered.current = false;
-            targetRotX.current = 0;
-            targetRotY.current = 0;
-            targetRotZ.current = 0;
-            setCurrentPhase(PHASE.ENTERING);
-            setShowSelection(true); // Reset selection menu
-        }
-    }, [isTeleporting]);
-
-    // This effect now initializes the room but DOES NOT trigger look down
-    useEffect(() => {
-        if (hasSignaledReady.current && !hasAnimatedDown.current && showRoom) {
-            // Just ensure we are in entering phase
-            // We wait for user selection to trigger the rest
-        }
-
-        // EXIT ANIMATION CLEANUP
-        if (!showRoom) {
-            hasExitTriggered.current = false;
-            if (hasAnimatedDown.current) {
-                hasAnimatedDown.current = false;
-                setCurrentPhase(PHASE.ENTERING);
-                targetRotX.current = 0;
-                targetRotZ.current = 0;
-                setShowSelection(true);
-            }
-        }
-    }, [hasSignaledReady.current, showRoom, camera]);
+    const statekRef = useRef();
+    const targetRotation = useRef(null);
 
     const handleMailSelect = () => {
+        if (!active || !showSelection || targetRotation.current) return;
+        setSent(false);
+        setAnimateDelivery(false);
         setShowSelection(false);
-
-        // Trigger the look down sequence
-        hasAnimatedDown.current = true;
-        hasExitTriggered.current = false;
-
-        // Capture landing rotation (usually 0,0,0)
-        targetRotX.current = camera.rotation.x;
-        targetRotY.current = camera.rotation.y;
-        targetRotZ.current = camera.rotation.z;
-
-        // Start sequence directly
-        setCurrentPhase(PHASE.LOOKING_DOWN);
-
-        // 1. SET X (Looking down)
-        targetRotX.current = CAMERA_SETTINGS.lookDownAngle;
-
-        // 2. SET Y (Turning)
-        if (CAMERA_SETTINGS.forceCenterY !== null) {
-            targetRotY.current = CAMERA_SETTINGS.forceCenterY;
-        }
-
-        // 3. SET Z (Tilt)
-        if (CAMERA_SETTINGS.forceStraightZ !== null) {
-            targetRotZ.current = CAMERA_SETTINGS.forceStraightZ;
-        }
-
-        // Phase transition
-        setTimeout(() => {
-            setCurrentPhase(PHASE.WRITING);
-        }, 1500);
+        horizon.current.copy(camera.rotation);
+        targetRotation.current = new THREE.Euler(
+            CAMERA_SETTINGS.lookDownAngle, CAMERA_SETTINGS.forceCenterY, CAMERA_SETTINGS.forceStraightZ,
+            camera.rotation.order,
+        );
     };
 
     // Frame Loop
@@ -291,25 +285,26 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
             if (frameCount.current >= FRAMES_TO_WAIT) {
                 hasSignaledReady.current = true;
                 onReady?.();
-                if (!isWarmup) setTimeout(() => showTutorial('contact_choose'), 2000);
             }
         }
 
-        // 1. Camera Animation (Simple Lerp)
-        if (hasAnimatedDown.current && !isExiting && !hasExitTriggered.current) {
-            // Only animate if we started the 'look down' sequence AND we are NOT exiting.
-            // When exiting, DoorSection.jsx takes full control of the camera with GSAP.
-
-            // Clamp delta to prevent massive jumps when React re-renders lag the frame rate
-            const safeDelta = Math.min(delta, 0.033);
-            const lerpSpeed = safeDelta * CAMERA_SETTINGS.lerpSpeed;
-
-            // NORMAL MODE (Look Down)
-            camera.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, targetRotX.current, lerpSpeed);
-            camera.rotation.y = THREE.MathUtils.lerp(camera.rotation.y, targetRotY.current, lerpSpeed);
-            camera.rotation.z = THREE.MathUtils.lerp(camera.rotation.z, targetRotZ.current, lerpSpeed);
+        const target = targetRotation.current;
+        if (active && target) {
+            const amount = reducedMotion ? 1 : 1 - Math.exp(-CAMERA_SETTINGS.lerpSpeed * delta);
+            const rotation = camera.rotation;
+            rotation.set(
+                THREE.MathUtils.lerp(rotation.x, target.x, amount),
+                THREE.MathUtils.lerp(rotation.y, target.y, amount),
+                THREE.MathUtils.lerp(rotation.z, target.z, amount),
+            );
+            // Finish the tilt so the native controls have stable hit targets.
+            if (Math.hypot(rotation.x - target.x, rotation.y - target.y, rotation.z - target.z) < 0.002) {
+                rotation.copy(target);
+                targetRotation.current = null;
+            }
         }
 
+        if (reducedMotion) return;
         // 2. Wave Animation
         const time = state.clock.getElapsedTime();
         waveRefs.current.forEach((ref, i) => {
@@ -353,18 +348,16 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
     return (
         <group ref={groupRef} position={[0, -0.7, -5]}>
-            {!isWarmup && (
-                <PositionalAudio
-                    ref={audioRef}
-                    url="/sounds/szummorza.mp3"
-                    distanceModel="exponential"
-                    refDistance={AUDIO_SETTINGS.distance}
-                    rolloffFactor={AUDIO_SETTINGS.rolloff}
-                    loop
-                    autoplay
-                    volume={effectiveVolume}
-                />
-            )}
+            <PositionalAudio
+                ref={audioRef}
+                url="/sounds/szummorza.mp3"
+                distanceModel="exponential"
+                refDistance={AUDIO_SETTINGS.distance}
+                rolloffFactor={AUDIO_SETTINGS.rolloff}
+                loop
+                autoplay
+                volume={effectiveVolume}
+            />
 
             {/* ☁️ CLOUDS */}
             <GalleryClouds count={45} seed={88} rotationOffset={[0, 1, 0]} />
@@ -380,8 +373,9 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                     >
                         <planeGeometry args={[80, 30]} />
                         <meshBasicMaterial
+                            key={seaTexture?.uuid}
                             map={seaTexture}
-                            color="#ffffff"
+                            color={prints ? '#28c1cd' : '#ffffff'}
                             transparent={true}
                             opacity={1 - i * 0.1}
                             side={THREE.DoubleSide}
@@ -401,7 +395,7 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 label="TELEGRAM"
                 onClick={() => {
                     unlockAchievement('contact_choose');
-                    window.open('https://t.me/justinexx666', '_blank');
+                    window.open(profiles.telegram, '_blank', 'noopener,noreferrer');
                 }}
                 paintOnBeforeCompile={onBeforeCompile}
                 paintUniforms={uniformsData}
@@ -414,7 +408,7 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 label="GITHUB"
                 onClick={() => {
                     unlockAchievement('contact_choose');
-                    window.open('https://github.com/RDTUTORIAL', '_blank');
+                    window.open(profiles.github, '_blank', 'noopener,noreferrer');
                 }}
                 paintOnBeforeCompile={onBeforeCompile}
                 paintUniforms={uniformsData}
@@ -427,7 +421,7 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 label="WHATSAPP"
                 onClick={() => {
                     unlockAchievement('contact_choose');
-                    window.open('https://wa.me/6287856053716', '_blank');
+                    window.open(profiles.whatsapp, '_blank', 'noopener,noreferrer');
                 }}
                 paintOnBeforeCompile={onBeforeCompile}
                 paintUniforms={uniformsData}
@@ -440,7 +434,7 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 label="INSTAGRAM"
                 onClick={() => {
                     unlockAchievement('contact_choose');
-                    window.open('https://www.instagram.com/kd.dnswra/', '_blank');
+                    window.open(profiles.instagram, '_blank', 'noopener,noreferrer');
                 }}
                 paintOnBeforeCompile={onBeforeCompile}
                 paintUniforms={uniformsData}
@@ -468,7 +462,7 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 <planeGeometry args={[2.5, 7]} />
                 <meshBasicMaterial
                     map={moloTexture}
-                    color="#e0e0e0"
+                    color={prints ? '#dd9053' : '#e0e0e0'}
                     roughness={0.8}
                     side={THREE.DoubleSide}
                     transparent
@@ -478,11 +472,12 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
             {/* 🗼 LATARNIA (LIGHTHOUSE) */}
             <mesh
-                position={LATARNIA_SETTINGS.position}
-                rotation={LATARNIA_SETTINGS.rotation}
+                visible={!!latarniaTexture}
+                position={prints ? [-6.7, 4.31, -23] : LATARNIA_SETTINGS.position}
+                rotation={prints ? [0, 0, 0] : LATARNIA_SETTINGS.rotation}
             >
-                <planeGeometry args={LATARNIA_SETTINGS.scale} />
-                <meshBasicMaterial color="#e0e0e0"
+                <planeGeometry args={prints ? [26, 26 * 319 / 1152] : LATARNIA_SETTINGS.scale} />
+                <meshBasicMaterial color={prints ? '#ffffff' : '#e0e0e0'}
                     map={latarniaTexture}
                     transparent
                     alphaTest={0.5}
@@ -491,35 +486,45 @@ const ContactRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 />
             </mesh>
 
-            {/* 🚢 STATEK (SHIP) */}
-            <mesh
-                ref={statekRef}
-                position={STATEK_SETTINGS.position}
-                rotation={STATEK_SETTINGS.rotation}
-            >
-                <planeGeometry args={STATEK_SETTINGS.scale} />
-                <meshBasicMaterial color="#e0e0e0"
-                    map={statekTexture}
-                    transparent
-                    alphaTest={0.5}
-                    side={THREE.DoubleSide}
-                    onBeforeCompile={onBeforeCompile}
-                />
-            </mesh>
+            {prints ? (
+                <MailBoat delivered={animateDelivery && active} writing={!showSelection && active}
+                    mobile={isMobile} onArrival={() => setAnimateDelivery(false)} />
+            ) : (
+                <mesh
+                    ref={statekRef}
+                    position={STATEK_SETTINGS.position}
+                    rotation={STATEK_SETTINGS.rotation}
+                >
+                    <planeGeometry args={STATEK_SETTINGS.scale} />
+                    <meshBasicMaterial color="#e0e0e0"
+                        map={statekTexture}
+                        transparent
+                        alphaTest={0.5}
+                        side={THREE.DoubleSide}
+                        onBeforeCompile={onBeforeCompile}
+                    />
+                </mesh>
+            )}
 
-            {/* 📜 INTERACTIVE MESSAGE PAPER */}
-            {/* Only show when not selecting or when diving in? 
-                Actually we want it there but enabled only after selection
-            */}
-            <group visible={!showSelection}>
+            {!showSelection && active && (
                 <MessagePaper
                     position={[0, 0.07, 2]}
-                    onSend={(data) => {
+                    onSend={() => {
                         unlockAchievement('contact_choose');
+                        if (!prints && import.meta.env.MODE !== 'entrance') return;
+                        setSent(true);
+                        setAnimateDelivery(motion.animate);
+                        setShowSelection(true);
+                        targetRotation.current = horizon.current;
                     }}
                 />
-            </group>
-
+            )}
+            {(prints || import.meta.env.MODE === 'entrance') && sent && active && <>
+                <RoomNotes className="project-note">
+                    <span className="delivery-confirmation" role="status">Message sent! Thank you.</span>
+                </RoomNotes>
+                {!prints && animateDelivery && <MessageBottle />}
+            </>}
 
         </group>
     );

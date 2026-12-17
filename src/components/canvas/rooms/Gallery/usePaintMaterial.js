@@ -1,4 +1,4 @@
-import { useMemo, useRef, useEffect } from 'react';
+import { useMemo, useCallback } from 'react';
 import * as THREE from 'three';
 import gsap from 'gsap';
 
@@ -124,10 +124,10 @@ export const usePaintMaterial = (options = {}) => {
             }
             `
         );
-    }, [uniformsData]);
+    }, [uniformsData, dirX, dirY, dirZ, startDist, endDist, noiseComponent1, noiseComponent2]);
 
     // Animate method to trigger the transition
-    const animatePaint = (delay = 0, duration = 2.5) => {
+    const animatePaint = useCallback((delay = 0, duration = 2.5) => {
         gsap.to(uniformsData.uPaintProgress, {
             value: 1.0,
             duration: duration,
@@ -135,11 +135,11 @@ export const usePaintMaterial = (options = {}) => {
             ease: 'power2.inOut',
             overwrite: 'auto'
         });
-    };
+    }, [uniformsData]);
 
-    const resetPaint = () => {
-        uniformsData.uPaintProgress.value = 0.0;
-    };
+    const resetPaint = useCallback((value = 0) => {
+        gsap.set(uniformsData.uPaintProgress, { value, overwrite: true });
+    }, [uniformsData]);
 
     // Update room origin from a group ref's world position
     const updateRoomOrigin = (groupRef) => {

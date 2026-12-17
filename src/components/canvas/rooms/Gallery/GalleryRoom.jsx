@@ -1,6 +1,15 @@
-import { useRef, useState, useMemo, useEffect, forwardRef, useImperativeHandle, memo } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
-import { Text, useTexture, Float, PositionalAudio } from '@react-three/drei';
+import { usePerformance } from '../../../../context/PerformanceContext';
+import useDecoration from '../../../../hooks/useDecoration';
+import { printArt } from '../../../../config/texturePreloadList';
+import PaperModel from '../../art/PaperModel';
+import RoomCat from '../../art/RoomCat';
+import { UNIQUE_PROJECTS } from '../../../../data/galleryProjects';
+import { sketchbook } from '../../../../config/sceneArt';
+import { useRef, useState, useMemo, useEffect, useLayoutEffect, forwardRef, useImperativeHandle, memo } from 'react';
+import RoomNotes from '../RoomNotes';
+import { ArtworkLoader } from '../../ArtworkLoader';
+import { useFrame, useLoader, useThree } from '@react-three/fiber';
+import { Text, Float, PositionalAudio } from '@react-three/drei';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { Observer } from 'gsap/all';
@@ -14,6 +23,18 @@ import { useAudio } from '../../../../context/AudioManager';
 import { usePaintMaterial } from './usePaintMaterial';
 import { isDraftRoomBlockingSceneInput } from '../../../../utils/modalState';
 
+function configureGallery(textures) {
+    for (const texture of Object.values(textures)) {
+        texture.colorSpace = THREE.SRGBColorSpace;
+    }
+    const floor = textures['/textures/gallery/floor.webp'];
+    floor.wrapS = floor.wrapT = THREE.MirroredRepeatWrapping;
+    floor.repeat.set(0.5, 0.5 * 1.835);
+    const railing = textures['/textures/gallery/railing.webp'];
+    railing.wrapS = railing.wrapT = THREE.RepeatWrapping;
+    railing.repeat.set(7, 1);
+}
+
 // Reusable Vector3 to avoid allocations in useFrame
 const _tempScale = new THREE.Vector3();
 
@@ -21,140 +42,25 @@ const _tempScale = new THREE.Vector3();
 // ⚙️ AUDIO SETTINGS - TWEAK HERE
 // Edytuj te wartości, aby zmienić głośność i zasięg słyszalności szumu miasta
 // ============================================
-export const AUDIO_SETTINGS = {
+const AUDIO_SETTINGS = {
     volume: 0.6,
     distance: 2,
     rolloff: 1.5
 };
 
-export const GALLERY_INTERACTION_AUDIO_SETTINGS = {
+const GALLERY_INTERACTION_AUDIO_SETTINGS = {
     volume: 0.6,      // Volume for the paper clicking sound
     distance: 2,      // Reference distance for spatial audio before it starts dropping off
     rolloff: 2        // How fast the sound fades away (exponential)
 };
 
-const UNIQUE_PROJECTS = [
-    {
-        id: 'eastlandbalitour',
-        title: 'Eastland Bali Tour',
-        front: '/textures/gallery/eastlandbalitour.webp',
-        painted: '/textures/gallery/eastlandbalitour_painted.webp',
-        url: 'https://eastlandbalitour.com/',
-        description: 'A tourism platform for Eastland Bali Tour built with WordPress & Elementor, offering travel packages, destination guides, and seamless booking for exploring Bali.',
-        techStack: ['/textures/gallery/wordpresslogo.webp', '/textures/gallery/elementorlogo.webp']
-    },
-    {
-        id: 'intimassurya',
-        title: 'Intimas Surya',
-        front: '/textures/gallery/intimassurya.webp',
-        painted: '/textures/gallery/intimassurya_painted.webp',
-        url: 'https://intimassurya.com/',
-        description: 'A corporate website for Intimas Surya built with Laravel & PHP, showcasing professional services, company profile, and business solutions.',
-        techStack: ['/textures/gallery/laravel.webp', '/textures/gallery/phplogo.webp']
-    },
-    {
-        id: 'iragacoffe',
-        title: 'Iraga Coffee',
-        front: '/textures/gallery/iragacoffe.webp',
-        painted: '/textures/gallery/iragacoffe_painted.webp',
-        url: 'https://www.iragacoffee.com/',
-        description: 'A coffee brand platform for Iraga Coffee built with Laravel, React & Tailwind, combining public brand pages, product showcases, blog content, membership accounts, and an admin loyalty scanner for customer stamps and rewards.',
-        techStack: ['/textures/gallery/laravel.webp', '/textures/gallery/phplogo.webp', '/textures/gallery/reactlogo.webp', '/textures/gallery/tailwindlogo.webp']
-    },
-    {
-        id: 'maguro',
-        title: 'Maguro Ubud',
-        front: '/textures/gallery/maguro.webp',
-        painted: '/textures/gallery/maguro_painted.webp',
-        url: 'https://maguroubud.com/',
-        description: 'A restaurant and business website for Maguro Ubud built with Laravel, PHP & Tailwind, showcasing their menu, services, and authentic dining experience.',
-        techStack: ['/textures/gallery/laravel.webp', '/textures/gallery/phplogo.webp', '/textures/gallery/tailwindlogo.webp']
-    },
-    {
-        id: 'padiconsulting',
-        title: 'Padiconsulting',
-        front: '/textures/gallery/padiconsulting.webp',
-        painted: '/textures/gallery/padiconsulting_painted.webp',
-        url: 'https://padiconsulting.id/',
-        description: 'A professional consulting firm website built with Laravel & PHP, delivering corporate services, expertise, and client solutions.',
-        techStack: ['/textures/gallery/laravel.webp', '/textures/gallery/phplogo.webp']
-    },
-    {
-        id: 'puelldayspa',
-        title: 'Puell Day SPA',
-        front: '/textures/gallery/puelldayspa.webp',
-        painted: '/textures/gallery/puelldayspa_painted.webp',
-        url: 'https://puelladayspa.com/',
-        description: 'A serene spa and wellness website for Puell Day SPA built with WordPress & Elementor, offering beauty treatments, therapy packages, and relaxation services.',
-        techStack: ['/textures/gallery/wordpresslogo.webp', '/textures/gallery/elementorlogo.webp']
-    },
-    {
-        id: 'rajyamuna',
-        title: 'RajYamuna School',
-        front: '/textures/gallery/rajyamuna.webp',
-        painted: '/textures/gallery/rajyamuna_painted.webp',
-        url: 'https://www.rajyamuna.sch.id/',
-        description: 'An educational institution website for RajYamuna School built with Laravel, PHP & Tailwind, featuring academic programs, student resources, and school information.',
-        techStack: ['/textures/gallery/laravel.webp', '/textures/gallery/phplogo.webp', '/textures/gallery/tailwindlogo.webp']
-    },
-    {
-        id: 'samayaspa',
-        title: 'Samaya SPA Bali',
-        front: '/textures/gallery/samayaspa.webp',
-        painted: '/textures/gallery/samayaspa_painted.webp',
-        url: 'https://ssamayaspabali.com/',
-        description: 'A luxury spa website for Samaya SPA Bali built with WordPress & Elementor, promoting wellness packages, therapeutic treatments, and relaxation experiences.',
-        techStack: ['/textures/gallery/wordpresslogo.webp', '/textures/gallery/elementorlogo.webp']
-    },
-    {
-        id: 'blackbaliparedise',
-        title: 'Black Bali Paradise',
-        front: '/textures/gallery/blackbaliparedise.webp',
-        painted: '/textures/gallery/blackbaliparedise_painted.webp',
-        url: '#',
-        description: 'A resort and villa website for Black Bali Paradise built with WordPress & Elementor, showcasing premium accommodations and authentic Balinese hospitality.',
-        techStack: ['/textures/gallery/wordpresslogo.webp', '/textures/gallery/elementorlogo.webp']
-    },
-    // ---- Client Projects (Private) ----
-    {
-        id: 'clinico',
-        title: 'Clinico',
-        front: '/textures/gallery/clinico.webp',
-        painted: '/textures/gallery/clinico_painted.webp',
-        url: '#',
-        description: 'A comprehensive clinic management system built with Go, React, Tailwind & PostgreSQL, handling patient records, appointments, and medical history tracking.',
-        techStack: ['/textures/gallery/golang.webp', '/textures/gallery/reactlogo.webp', '/textures/gallery/tailwindlogo.webp', '/textures/gallery/psql.webp']
-    },
-    {
-        id: 'kostmanager',
-        title: 'Kost Manager',
-        front: '/textures/gallery/kostmanager.webp',
-        painted: '/textures/gallery/kostmanager_painted.webp',
-        url: '#',
-        description: 'A boarding house management system built with Laravel, PHP & Tailwind for landlords to manage tenants, track payments, and handle property operations.',
-        techStack: ['/textures/gallery/laravel.webp', '/textures/gallery/phplogo.webp', '/textures/gallery/tailwindlogo.webp']
-    },
-    {
-        id: 'mahaputra',
-        title: 'Mahaputra Sejahtera',
-        front: '/textures/gallery/mahaputra.png',
-        painted: '/textures/gallery/mahaputra_painted.png',
-        url: '#',
-        description: 'An internal admin suite for Mahaputra Sejahtera built with Laravel, React & Tailwind, covering staff records, payroll, kasbon, bonus, training, task tracking, project updates, purchasing, suppliers, inventory, assets, and multi-unit business operations.',
-        techStack: ['/textures/gallery/laravel.webp', '/textures/gallery/phplogo.webp', '/textures/gallery/reactlogo.webp', '/textures/gallery/tailwindlogo.webp']
-    },
-    {
-        id: 'managementprint',
-        title: 'Data Management',
-        front: '/textures/gallery/managementprint.png',
-        painted: '/textures/gallery/managementprint_painted.png',
-        url: '#',
-        description: 'A printer fleet management system built with Next.js, React, Tailwind & Firebase for tracking, monitoring, and optimizing printing operations.',
-        techStack: ['/textures/gallery/nextjs.webp', '/textures/gallery/reactlogo.webp', '/textures/gallery/tailwindlogo.webp', '/textures/gallery/firebaselogo.webp']
-    },
-];
-
-const PROJECT_COUNT = 13; // Match the unique projects count
+const preview = import.meta.env.MODE === 'entrance';
+const prints = printArt?.rooms.gallery;
+const housesUrl = prints?.skyline ?? (sketchbook ? '/textures/sketchbook/rooftops.webp' : '/textures/gallery/domki.webp');
+const housesHeight = prints ? 15 * 330 / 1152 : 15 / 2.357;
+// Leave the roof ridge in view above the railing, behind the project cards.
+const housesY = prints ? 1.1 : sketchbook ? 0.45 : -1;
+const PROJECT_COUNT = UNIQUE_PROJECTS.length;
 const GAP = 2.5;
 
 // Zmień te wartości aby dopasować proporcje ptaka (legacy ratio 1.41)
@@ -166,9 +72,41 @@ const BIRD_HEIGHT = 0.35;
 // 0.2 = 20% crop from the right (corridor side)
 const RIGHT_CROP_AMOUNT = 0.2;
 
-const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
-    const { openOverlay, isTeleporting } = useScene();
-    const { showTutorial, unlockAchievement, hidePopup } = useAchievements();
+function logoPath(path, canHover) {
+    if (!canHover) return path;
+    if (path.endsWith('/csslogo.webp')) return '/textures/gallery/css3logo_painted.webp';
+    return path.replace(/(elementor|firebase|html|js|netlify|php|react|tailwind|wordpress)logo\.webp$/, '$1logo_painted.webp');
+}
+
+function UpperLine({ visible }) {
+    const aspect = useThree(({ size }) => size.width / size.height);
+    const { tier, reducedMotion } = usePerformance();
+    const hanging = useRef();
+    const offset = Math.min(3.9, 2.12 * aspect);
+    const size = Math.min(1, aspect * 1.45);
+    useFrame(({ clock }) => {
+        if (visible) hanging.current.rotation.z = reducedMotion ? 0 : 0.065 * Math.sin(clock.elapsedTime * 2.1);
+    });
+    return (
+        <group visible={visible} position={[0, 3.58, -3.9]}>
+            <mesh raycast={() => null}>
+                <boxGeometry args={[32, 0.021, 0.021]} />
+                <meshBasicMaterial color="#665443" />
+            </mesh>
+            <group ref={hanging} position={[-offset, 0, 0.035]} scale={size}>
+                <RoomCat room="gallery" width={1.65} position={[0, 0.02, 0]} />
+            </group>
+            {tier !== 'LOW' && (
+                <PaperModel url={prints.model} position={[offset, -0.84 * size, 0.04]}
+                    rotation={[0.03, -0.23, 0.08]} scale={0.82 * size} />
+            )}
+        </group>
+    );
+}
+
+const GalleryRoom = ({ showRoom, onReady, isExiting }) => {
+    const { isTeleporting } = useScene();
+    const { unlockAchievement, hidePopup } = useAchievements();
     const { globalVolume, isMuted } = useAudio();
     const effectiveVolume = isMuted ? 0 : AUDIO_SETTINGS.volume * globalVolume;
 
@@ -180,7 +118,6 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     }, [effectiveVolume]);
 
     const groupRef = useRef();
-    const [scrollOffset, setScrollOffset] = useState(0);
     const targetScroll = useRef(0);
     const currentScroll = useRef(0);
     const [selectedCard, setSelectedCard] = useState(null);
@@ -196,39 +133,20 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     // Setup Paint Transition
     const { onBeforeCompile, animatePaint, resetPaint, uniformsData, updateRoomOrigin } = usePaintMaterial();
 
-    // Track transition state to disable interactions
-    const [isTransitioning, setIsTransitioning] = useState(false);
-
-    // Track if user teleported into this room
-    const wasTeleportedRef = useRef(false);
+    // Each entry mounts a fresh room. Map travel skips the paint animation.
+    const [paintOnEntry] = useState(() => !isTeleporting);
+    const [paintComplete, setPaintComplete] = useState(false);
+    const isTransitioning = paintOnEntry && !paintComplete;
     useEffect(() => {
-        if (isTeleporting) wasTeleportedRef.current = true;
-    }, [isTeleporting]);
-
-    useEffect(() => {
-        // When the room officially shows up (doors open and user flies in)
-        if (showRoom && !isWarmup) {
-            if (wasTeleportedRef.current || isTeleporting) {
-                // Skip the painting transition entirely if teleporting via map
-                uniformsData.uPaintProgress.value = 1.0;
-                setIsTransitioning(false);
-            } else {
-                setIsTransitioning(true);
-                // resetPaint() in case we re-enter
-                resetPaint();
-                // Start the paint animation with a slight delay so it happens *during* fly-in
-                animatePaint(0.2, 2.5);
-
-                // Re-enable interactions once painting finishes
-                setTimeout(() => {
-                    setIsTransitioning(false);
-                }, 2700); // 0.2 + 2.5
-            }
-        } else {
-            // Immediately reveal for warmup or hide if not showing
-            uniformsData.uPaintProgress.value = 1.0;
+        if (!showRoom || !paintOnEntry) {
+            resetPaint(1);
+            return;
         }
-    }, [showRoom, isWarmup, isTeleporting]);
+        resetPaint();
+        animatePaint(0.2, 2.5);
+        const timer = setTimeout(() => setPaintComplete(true), 2700);
+        return () => clearTimeout(timer);
+    }, [showRoom, paintOnEntry, animatePaint, resetPaint]);
 
     const handleCardClick = async (clickedIndex) => {
         if (globalIsAnimating || isTransitioning) return;
@@ -245,12 +163,12 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
             setGlobalIsAnimating(true);
             await cardRefs.current[selectedCard].closeCard();
             setSelectedCard(null);
-            await cardRefs.current[clickedIndex].openCard();
+            await cardRefs.current[clickedIndex]?.openCard();
             setSelectedCard(clickedIndex);
             setGlobalIsAnimating(false);
         } else {
             setGlobalIsAnimating(true);
-            await cardRefs.current[clickedIndex].openCard();
+            await cardRefs.current[clickedIndex]?.openCard();
             setSelectedCard(clickedIndex);
             setGlobalIsAnimating(false);
         }
@@ -271,11 +189,6 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         if (frameCount.current >= FRAMES_TO_WAIT) {
             hasSignaledReady.current = true;
             onReady?.();
-
-            // Wait for the DoorSection 1.5s camera fly-in to finish before showing tutorial
-            setTimeout(() => {
-                if (!isWarmup) showTutorial('gallery_inspect');
-            }, 2000);
         }
     });
 
@@ -285,7 +198,6 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     const RAILING_HEIGHT = 1.25; // Legacy ratio 20/(7 segments * 2.287)
 
     // --- TEXTURES AND RESPONSIVENESS ---
-    // User requested: painted on desktop, regular on touch/phones (even if laptop has touch screen)
     // We use matchMedia('(hover: hover)') to detect devices with a cursor/hover capability
     const [canHover, setCanHover] = useState(() => typeof window !== 'undefined' ? window.matchMedia('(hover: hover)').matches : true);
 
@@ -296,93 +208,37 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         return () => mq.removeEventListener('change', handleHoverChange);
     }, []);
 
-    // Load all project front textures in a flat array
-    const textureUrls = UNIQUE_PROJECTS.map(p => p.front);
-    const projectTextures = useTexture(textureUrls);
-
-    // Load painted textures only on desktop, fallback to front if mobile/touch
-    const paintedUrls = UNIQUE_PROJECTS.map(p => (canHover && p.painted) ? p.painted : p.front);
-    const paintedTextures = useTexture(paintedUrls);
-
-    // Load the universal back texture and the button texture conditionally
-    const backTextureRaw = useTexture(canHover ? '/textures/gallery/tylkartki_painted.webp' : '/textures/gallery/tylkartki.webp');
-    const overlayTextureRaw = useTexture(canHover ? '/textures/gallery/przyciskdotylukartki_painted.webp' : '/textures/gallery/przyciskdotylukartki.webp');
-
-    // Preload tech stack logos to prevent stuttering on first flip
-    // We use the same conditional logic: painted on desktop, regular on touch
-    const allLogos = useMemo(() => {
-        const names = [
-            'csslogo', 'elementorlogo', 'firebaselogo', 'htmllogo',
-            'jslogo', 'netlifylogo', 'phplogo', 'reactlogo',
-            'tailwindlogo', 'wordpresslogo', 'golang', 'laravel',
-            'psql', 'nextjs'
-        ];
-        const paintedVariants = [
-            'elementorlogo', 'firebaselogo', 'htmllogo',
-            'jslogo', 'netlifylogo', 'phplogo', 'reactlogo',
-            'tailwindlogo', 'wordpresslogo'
-        ];
-        return names.map(name => {
-            if (!canHover) return `/textures/gallery/${name}.webp`;
-            if (name === 'csslogo') return `/textures/gallery/css3logo_painted.webp`;
-            if (paintedVariants.includes(name)) return `/textures/gallery/${name}_painted.webp`;
-            return `/textures/gallery/${name}.webp`;
-        });
-    }, [canHover]);
-
-    useTexture(allLogos);
-
-    // Construct the full list of projects (repeated) with textures attached
+    const useColorArt = !!prints || canHover;
+    // Load the cards, logos and scenery in one batch when this room opens.
+    const paths = useMemo(() => {
+        const variant = useColorArt ? '_painted' : '';
+        const urls = [
+            'floor', 'railing', 'miastotlo', 'bird_gray', 'klamerka',
+            'tylkartki' + variant, 'przyciskdotylukartki' + variant,
+        ].map(name => '/textures/gallery/' + name + '.webp');
+        if (!prints) urls.push(housesUrl);
+        for (const project of UNIQUE_PROJECTS) {
+            if (!prints) urls.push(project.front);
+            if (useColorArt) urls.push(project.painted);
+            urls.push(...project.techStack.map(path => logoPath(path, useColorArt)));
+        }
+        return [...new Set(urls)];
+    }, [useColorArt]);
+    const loaded = useLoader(ArtworkLoader, paths);
+    const textures = useMemo(() => Object.fromEntries(paths.map((url, i) => [url, loaded[i]])), [paths, loaded]);
+    useLayoutEffect(() => configureGallery(textures), [textures]);
     const projects = useMemo(() => {
-        return Array.from({ length: PROJECT_COUNT }).map((_, i) => {
-            const projectIndex = i % UNIQUE_PROJECTS.length;
-            const projectData = UNIQUE_PROJECTS[projectIndex];
-
-            // Extract front texture
-            const frontTex = projectTextures[projectIndex];
-            const paintedTex = paintedTextures[projectIndex];
-
-            // Configure textures
-            if (frontTex) {
-                frontTex.colorSpace = THREE.SRGBColorSpace;
-                // frontTex.encoding = THREE.sRGBEncoding;
-            }
-            if (paintedTex) {
-                paintedTex.colorSpace = THREE.SRGBColorSpace;
-            }
-            if (backTextureRaw) {
-                backTextureRaw.colorSpace = THREE.SRGBColorSpace;
-            }
-            if (overlayTextureRaw) {
-                overlayTextureRaw.colorSpace = THREE.SRGBColorSpace;
-            }
-
-            // Map tech stack logos to the correct version (painted or regular)
-            const paintedVariants = [
-                'csslogo', 'elementorlogo', 'firebaselogo', 'htmllogo',
-                'jslogo', 'netlifylogo', 'phplogo', 'reactlogo',
-                'tailwindlogo', 'wordpresslogo'
-            ];
-            const techStack = projectData.techStack.map(path => {
-                if (!canHover) return path; // Keep regular
-                const ext = path.split('.').pop(); // preserve .webp or .png
-                const name = path.split('/').pop().replace(`.${ext}`, '');
-                if (name === 'csslogo') return '/textures/gallery/css3logo_painted.webp';
-                if (paintedVariants.includes(name)) return `/textures/gallery/${name}_painted.${ext}`;
-                return path; // Fallback to regular if no painted variant available
-            });
-
-            return {
-                ...projectData,
-                index: i,
-                frontTexture: frontTex,
-                paintedTexture: (paintedTex !== frontTex && canHover) ? paintedTex : null,
-                backTexture: backTextureRaw,
-                buttonTexture: overlayTextureRaw,
-                techStack: techStack
-            };
-        });
-    }, [projectTextures, backTextureRaw, overlayTextureRaw]);
+        const variant = useColorArt ? '_painted' : '';
+        return UNIQUE_PROJECTS.map((project, index) => ({
+            ...project,
+            index,
+            frontTexture: prints || (useColorArt && textures[project.front].userData.missing) ? textures[project.painted] : textures[project.front],
+            paintedTexture: !prints && useColorArt && !textures[project.painted].userData.missing ? textures[project.painted] : null,
+            backTexture: textures['/textures/gallery/tylkartki' + variant + '.webp'],
+            buttonTexture: textures['/textures/gallery/przyciskdotylukartki' + variant + '.webp'],
+            techStack: project.techStack.map(path => textures[logoPath(path, useColorArt)]),
+        }));
+    }, [textures, useColorArt]);
 
     // Function to scroll to a specific project index
     const scrollToIndex = (index, onComplete) => {
@@ -451,31 +307,17 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
     });
 
     // --- GEOMETRY & MATERIALS ---
-    const floorTexture = useTexture('/textures/gallery/floor.webp');
-    const railingTexture = useTexture('/textures/gallery/railing.webp');
-    const housesTexture = useTexture('/textures/gallery/domki.webp');
-    const cityTexture = useTexture('/textures/gallery/miastotlo.webp');
-    const birdTexture = useTexture('/textures/gallery/bird_gray.webp');
-    const clothespinTexture = useTexture('/textures/gallery/klamerka.webp');
-
-    useEffect(() => {
-        if (floorTexture) {
-            floorTexture.wrapS = THREE.MirroredRepeatWrapping;
-            floorTexture.wrapT = THREE.MirroredRepeatWrapping;
-            floorTexture.repeat.set(0.5, 0.5 * 1.835); // Adjust repeat to keep scale with legacy 1.835 ratio
-            floorTexture.needsUpdate = true;
-        }
-        if (railingTexture) {
-            railingTexture.wrapS = railingTexture.wrapT = THREE.RepeatWrapping;
-            railingTexture.repeat.set(7, 1);
-            railingTexture.needsUpdate = true;
-        }
-    }, [floorTexture, railingTexture]);
+    const floorTexture = textures['/textures/gallery/floor.webp'];
+    const railingTexture = textures['/textures/gallery/railing.webp'];
+    const housesTexture = useDecoration(prints?.skyline) ?? textures[housesUrl];
+    const cityTexture = textures['/textures/gallery/miastotlo.webp'];
+    const birdTexture = textures['/textures/gallery/bird_gray.webp'];
+    const clothespinTexture = textures['/textures/gallery/klamerka.webp'];
 
     const materials = useMemo(() => {
         const floorMat = new THREE.MeshBasicMaterial({
             map: floorTexture,
-            color: '#e0e0e0',
+            color: prints ? '#d59260' : '#e0e0e0',
             side: THREE.DoubleSide
         });
         floorMat.onBeforeCompile = onBeforeCompile;
@@ -533,20 +375,29 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         return shape;
     }, []);
 
+    const selected = projects[selectedCard];
+    const featured = selected && ['iragacoffe', 'eastlandbalitour', 'mahaputra'].includes(selected.id);
+    const showNote = selected && (selected.frontTexture.userData.missing || (preview && featured));
+
     return (
         <group ref={groupRef}>
-            {!isWarmup && (
-                <PositionalAudio
-                    ref={audioRef}
-                    url="/sounds/szummiasta.mp3"
-                    distanceModel="exponential"
-                    refDistance={AUDIO_SETTINGS.distance}
-                    rolloffFactor={AUDIO_SETTINGS.rolloff}
-                    loop
-                    autoplay
-                    volume={effectiveVolume}
-                />
+            {showNote && !isExiting && !isTeleporting && !globalIsAnimating && (
+                <RoomNotes className="project-note">
+                    <a href={'/?view=text#' + selected.id} target="_blank" rel="noopener noreferrer">
+                        Read about {selected.title} ↗
+                    </a>
+                </RoomNotes>
             )}
+            <PositionalAudio
+                ref={audioRef}
+                url="/sounds/szummiasta.mp3"
+                distanceModel="exponential"
+                refDistance={AUDIO_SETTINGS.distance}
+                rolloffFactor={AUDIO_SETTINGS.rolloff}
+                loop
+                autoplay
+                volume={effectiveVolume}
+            />
             <group position={[0, -0.7, -2]}>
                 {/* Floor */}
                 <mesh
@@ -573,7 +424,7 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 {/* Railing */}
                 <mesh position={[0, RAILING_HEIGHT / 2, -3.9]}>
                     <planeGeometry args={[20, RAILING_HEIGHT]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={prints ? '#9b5939' : '#e0e0e0'}
                         map={railingTexture}
                         transparent={true}
                         side={THREE.DoubleSide}
@@ -596,6 +447,8 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 <group position={[0, 1.6, -4]}>
                     <mesh geometry={ropeGeometry} material={materials.rope} />
 
+                    {prints && <UpperLine visible={selectedCard === null && !globalIsAnimating && !isExiting} />}
+
                     {/* Proj Cards */}
                     {projects.map((project, i) => (
                         <ProjectCard
@@ -606,7 +459,6 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                             clothespinTexture={clothespinTexture}
                             total={PROJECT_COUNT}
                             currentScroll={currentScroll}
-                            materials={materials}
                             curve={curve}
                             isSelected={selectedCard === i}
                             scrollToIndex={scrollToIndex}
@@ -620,40 +472,22 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 </group>
 
                 {/* === SCENERY LAYERS === */}
-                {/* Houses - center */}
-                <mesh position={[0, -1, -9]} scale={[1, 1, 1]}>
-                    <planeGeometry args={[15, 15 / 2.357]} />
-                    <meshBasicMaterial color="#e0e0e0"
-                        map={housesTexture}
-                        transparent={true}
-                        alphaTest={0.1}
-                        side={THREE.DoubleSide}
-                        onBeforeCompile={onBeforeCompile}
-                    />
-                </mesh>
-                {/* Houses - left side (mirrored) */}
-                <mesh position={[-15, -1, -9]} scale={[-1, 1, 1]}>
-                    <planeGeometry args={[15, 15 / 2.357]} />
-                    <meshBasicMaterial color="#e0e0e0"
-                        map={housesTexture}
-                        transparent={true}
-                        alphaTest={0.1}
-                        side={THREE.DoubleSide}
-                        onBeforeCompile={onBeforeCompile}
-                    />
-                </mesh>
-                {/* Houses - right side (mirrored) - CROPPED */}
-                <RightSideHouses
-                    texture={housesTexture}
-                    baseWidth={15}
-                    baseHeight={15 / 2.357}
-                    cropAmount={RIGHT_CROP_AMOUNT}
-                />
+                {housesTexture && <>
+                    {[0, -15].map(x => (
+                        <mesh key={x} position={[x, housesY, -9]} scale-x={x === 0 ? 1 : -1} raycast={() => null}>
+                            <planeGeometry args={[15, housesHeight]} />
+                            <meshBasicMaterial color={prints ? '#ffffff' : '#e0e0e0'} map={housesTexture} transparent
+                                alphaTest={0.1} side={THREE.DoubleSide} onBeforeCompile={onBeforeCompile} />
+                        </mesh>
+                    ))}
+                    <RightSideHouses texture={housesTexture} baseWidth={15}
+                        baseHeight={housesHeight} cropAmount={RIGHT_CROP_AMOUNT} />
+                </>}
 
                 {/* City skyline - center */}
                 <mesh position={[0, 3.4, -17]} scale={[1, 1, 1]}>
                     <planeGeometry args={[30, 30 / 2.357]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={prints ? '#7797b4' : '#e0e0e0'}
                         map={cityTexture}
                         transparent={true}
                         alphaTest={0.1}
@@ -664,7 +498,7 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 {/* City skyline - left (mirrored) */}
                 <mesh position={[-30, 3.4, -17]} scale={[-1, 1, 1]}>
                     <planeGeometry args={[30, 30 / 2.357]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={prints ? '#7797b4' : '#e0e0e0'}
                         map={cityTexture}
                         transparent={true}
                         alphaTest={0.1}
@@ -675,7 +509,7 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 {/* City skyline - right (mirrored) */}
                 <mesh position={[30, 3.4, -17]} scale={[-1, 1, 1]}>
                     <planeGeometry args={[30, 30 / 2.357]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={prints ? '#7797b4' : '#e0e0e0'}
                         map={cityTexture}
                         transparent={true}
                         alphaTest={0.1}
@@ -691,10 +525,10 @@ const GalleryRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
                 <GalleryClouds count={65} seed={123} />
 
                 {/* Skybox/Environment */}
-                <mesh position={[0, 5, -20]}>
+                {!prints && <mesh position={[0, 5, -20]}>
                     <sphereGeometry args={[40, 32, 32]} />
                     <meshBasicMaterial color="#f0f0f0" side={THREE.BackSide} transparent opacity={0.5} onBeforeCompile={onBeforeCompile} />
-                </mesh>
+                </mesh>}
             </group>
         </group>
     );
@@ -767,7 +601,7 @@ const FlyingBird = ({ texture }) => {
     return (
         <mesh ref={birdRef} position={[startX, 4.5, -10]} scale={[BIRD_WIDTH, BIRD_HEIGHT, 1]}>
             <planeGeometry args={[1.5, 1.5]} />
-            <meshBasicMaterial color="#e0e0e0"
+            <meshBasicMaterial color={prints ? '#ffffff' : '#e0e0e0'}
                 map={texture}
                 transparent={true}
                 alphaTest={0.1}
@@ -778,7 +612,7 @@ const FlyingBird = ({ texture }) => {
 };
 
 // Sub-component for individual project cards
-const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, currentScroll, materials, curve, isSelected, scrollToIndex, onClick, isMobile, isTransitioning, paintProgress, roomOrigin }, ref) => {
+const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, currentScroll, curve, isSelected, scrollToIndex, onClick, isMobile, isTransitioning, paintProgress, roomOrigin }, ref) => {
     const cardRef = useRef();
     const paperRef = useRef(); // Ref for the moving part (Paper)
     const materialRef = useRef();
@@ -794,11 +628,10 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
     const [hovered, setHovered] = useState(false);
     const [btnHovered, setBtnHovered] = useState(false);
     const [isAnimating, setIsAnimating] = useState(false);  // True ONLY during flip animation
-    const [isScrolling, setIsScrolling] = useState(false);  // True during scroll phase
 
     // Random sway properties
-    const swaySpeed = useRef(Math.random() * 0.2 + 0.3); // Slower sway speed
-    const swayOffset = useRef(Math.random() * 100);
+    const [swaySpeed] = useState(() => Math.random() * 0.2 + 0.3); // Slower sway speed
+    const [swayOffset] = useState(() => Math.random() * 100);
 
     // Audio Ref
     const paperAudioRef = useRef();
@@ -892,9 +725,7 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
         },
         openCard: () => {
             return new Promise((resolve) => {
-                setIsScrolling(true);
                 scrollToIndex(index, () => {
-                    setIsScrolling(false);
                     setIsAnimating(true);
                     playPaperSound();
 
@@ -903,6 +734,7 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
                     const targetY_World = isMobile ? -0.2 : 0.1;
                     const targetZ_World = isMobile ? 0.5 : 1.5;
 
+                    if (!cardRef.current || !paperRef.current) return resolve();
                     const parentPos = cardRef.current.position;
                     const targetX = targetX_World - parentPos.x;
                     const targetY = targetY_World - parentPos.y;
@@ -1005,10 +837,11 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
                         }, '<');
                     }
 
+                    const zoom = Math.min(1.1, window.innerWidth / window.innerHeight * 2.35);
                     timeline.to(paperRef.current.scale, {
-                        x: 1.1,
-                        y: 1.1,
-                        z: 1.1,
+                        x: zoom,
+                        y: zoom,
+                        z: zoom,
                         duration: 0.3,
                         ease: 'sine.out'
                     }, '-=0.4');
@@ -1143,6 +976,9 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
         }
 
         // Skip position updates ONLY during flip animation, NOT during scroll
+        if (isSelected && !isAnimating) {
+            paperRef.current.scale.setScalar(Math.min(1.1, state.size.width / state.size.height * 2.35));
+        }
         if (isAnimating || isSelected) return;
 
         const totalWidth = PROJECT_COUNT * GAP; // GAP is available in scope because we are in the file where GAP is defined
@@ -1158,7 +994,7 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
 
         // Wind / Sway Animation
         const time = state.clock.getElapsedTime();
-        const wind = Math.sin(time * swaySpeed.current + swayOffset.current) * 0.05;
+        const wind = Math.sin(time * swaySpeed + swayOffset) * 0.05;
 
         cardRef.current.rotation.z = wind;
         cardRef.current.rotation.x = 0;
@@ -1257,25 +1093,25 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
                         position={[0, 0, 0.01]}
                         fontSize={0.11}
                         color={btnHovered ? "#333333" : "#1c1c1c"}
-                        font="/fonts/CabinSketch-Bold.ttf"
+                        font="/fonts/CabinSketch-Bold.woff"
                         anchorX="center"
                         anchorY="middle"
                         fillOpacity={0} // Start hidden
                     >
-                        {project.url && project.url !== '#' ? 'OPEN PROJECT' : 'PRIVATE'}
+                        {project.url?.startsWith('https://') ? 'OPEN PROJECT' : 'PRIVATE'}
                     </Text>
 
                     {/* Warstwa 3: Niewidoczny hit-area pokrywający cały przycisk - łapie WSZYSTKIE eventy */}
                     <mesh
                         position={[0, 0, 0.02]}
                         onClick={(e) => {
-                            if (isSelected && !isTransitioning && project.url && project.url !== '#') {
+                            if (isSelected && !isTransitioning && project.url?.startsWith('https://')) {
                                 e.stopPropagation();
-                                window.open(project.url, '_blank');
+                                window.open(project.url, '_blank', 'noopener,noreferrer');
                             }
                         }}
                         onPointerEnter={(e) => {
-                            if (isSelected && !isTransitioning && project.url && project.url !== '#') {
+                            if (isSelected && !isTransitioning && project.url?.startsWith('https://')) {
                                 e.stopPropagation();
                                 setBtnHovered(true);
                             }
@@ -1301,30 +1137,32 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
                     <Text
                         ref={detailsTextRef1}
                         position={[0, 0.28, 0.01]} // Względem środka detailsGroupRef, wyżej
-                        fontSize={0.10}
+                        fontSize={preview ? (project.title.length > 20 ? 0.064 : 0.078) : 0.10}
+                        maxWidth={1.1}
+                        textAlign="center"
                         color="#1c1c1c"
-                        font="/fonts/CabinSketch-Bold.ttf"
+                        font="/fonts/CabinSketch-Bold.woff"
                         anchorX="center"
                         anchorY="middle"
                         fillOpacity={0} // Start hidden
                     >
-                        PROJECT DETAILS:
+                        {preview ? project.title : 'PROJECT DETAILS:'}
                     </Text>
 
                     <Text
                         ref={detailsTextRef2}
                         position={[0, 0.2, 0.01]} // Poniżej nagłówka
-                        fontSize={0.06}
+                        fontSize={preview ? 0.053 : 0.06}
                         color="#333333"
-                        font="/fonts/CabinSketch-Bold.ttf"
+                        font="/fonts/CabinSketch-Bold.woff"
                         anchorX="center"
                         anchorY="top"
-                        maxWidth={1.1} // Maksymalna szerokość zanim zacznie łamać linie
-                        lineHeight={1.4}
+                        maxWidth={preview ? 1.07 : 1.1}
+                        lineHeight={preview ? 1.24 : 1.4}
                         textAlign="center"
                         fillOpacity={0} // Start hidden
                     >
-                        {project.description || "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco."}
+                        {project.description}
                     </Text>
                 </group>
 
@@ -1339,7 +1177,7 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
                         position={[0, 0.15, 0.01]}
                         fontSize={0.08}
                         color="#1c1c1c"
-                        font="/fonts/CabinSketch-Bold.ttf"
+                        font="/fonts/CabinSketch-Bold.woff"
                         anchorX="center"
                         anchorY="middle"
                         fillOpacity={0} // Start hidden
@@ -1349,7 +1187,7 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
 
                     {/* Kontener na loga - mapowanie do 4 narysowanych kwadratów na teksturze */}
                     <group position={[0, -0.05, 0.01]}>
-                        {project.techStack && project.techStack.map((logoPath, idx) => {
+                        {project.techStack && project.techStack.map((texture, idx) => {
                             // Fixed X positions matching the 4 drawn boxes on the tylkartki texture
                             const boxPositions = [-0.45, -0.15, 0.15, 0.45];
                             
@@ -1373,7 +1211,7 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
                             const yPos = 0; // Only one row of boxes exists on the texture
 
                             return (
-                                <TechStackLogo key={idx} path={logoPath} position={[xPos, yPos, 0]} />
+                                <TechStackLogo key={idx} texture={texture} position={[xPos, yPos, 0]} />
                             );
                         })}
                     </group>
@@ -1401,7 +1239,7 @@ const ProjectCard = memo(forwardRef(({ index, project, clothespinTexture, curren
                         position={[0, 0, 0.014]}
                         fontSize={0.095}
                         color="#2a2a2a"
-                        font="/fonts/CabinSketch-Bold.ttf"
+                        font="/fonts/CabinSketch-Bold.woff"
                         anchorX="center"
                         anchorY="middle"
                         maxWidth={1.22}
@@ -1442,6 +1280,8 @@ const RightSideHouses = ({ texture, baseWidth, baseHeight, cropAmount }) => {
         return t;
     }, [texture, cropAmount]);
 
+    useEffect(() => () => croppedTexture.dispose(), [croppedTexture]);
+
     // Calculate new width and position
     const newWidth = baseWidth * (1 - cropAmount);
 
@@ -1454,7 +1294,7 @@ const RightSideHouses = ({ texture, baseWidth, baseHeight, cropAmount }) => {
     const newX = 7.5 + (newWidth / 2);
 
     return (
-        <mesh position={[newX, -1, -9]} scale={[-1, 1, 1]}>
+        <mesh raycast={() => null} position={[newX, housesY, -9]} scale={[-1, 1, 1]}>
             <planeGeometry args={[newWidth, baseHeight]} />
             <meshBasicMaterial color="#e0e0e0"
                 map={croppedTexture}
@@ -1467,8 +1307,7 @@ const RightSideHouses = ({ texture, baseWidth, baseHeight, cropAmount }) => {
 };
 
 // Sub-component for individual tech stack logos
-const TechStackLogo = ({ path, position }) => {
-    const texture = useTexture(path);
+const TechStackLogo = ({ texture, position }) => {
 
     return (
         <mesh position={position}>

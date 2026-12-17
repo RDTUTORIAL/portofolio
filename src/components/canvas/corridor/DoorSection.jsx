@@ -1,3 +1,4 @@
+import { tint, wallFinish } from '../art/printColors';
 import { useRef, useState, useCallback, useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Text, useTexture, PositionalAudio } from '@react-three/drei';
@@ -6,10 +7,13 @@ import gsap from 'gsap';
 import RoomInterior from './RoomInterior';
 import '../shaders/RevealMaterial'; // Registers alpha-discard reveal shader
 import { useScene } from '../../../context/SceneContext';
-import { useAchievements } from '../../../context/AchievementsContext';
 import { useAudio } from '../../../context/AudioManager';
 import { isTouchDevice } from '../../../utils/deviceDetect';
-import { isDraftRoomBlockingSceneInput } from '../../../utils/modalState';
+
+import { useArtwork } from '../ArtworkLoader';
+import { printArt } from '../../../config/texturePreloadList';
+
+const useDoorTexture = printArt ? useArtwork : useTexture;
 
 // Constants from CorridorSegment
 const WALL_X_OUTER = 3.5;
@@ -70,9 +74,6 @@ const DoorSection = ({
     side = 'left',
     label,
     roomId, // ID for context updates (gallery, studio, etc)
-    icon,
-    onEnter,
-    autoCloseDelay = 3000,
     enterDistance = 8, // Default fly-through distance
     setCameraOverride, // Function to take control of camera from hook
     segmentIndex
@@ -92,18 +93,16 @@ const DoorSection = ({
     const [isInsideRoom, setIsInsideRoom] = useState(false);
     const [isTiltLocked, setIsTiltLocked] = useState(false); // Lock tilt when entering room
     const [shouldRenderRoom, setShouldRenderRoom] = useState(false); // Lazy loading state
-    const [roomReady, setRoomReady] = useState(false); // Room signaled it's ready
     const { camera } = useThree();
-    const closeTimerRef = useRef(null);
-    const loadTimeoutRef = useRef(null); // Ref for the room loading fallback timeout
+    const entryTimer = useRef(null);
 
     // Get exit request signal from context
     const {
         currentRoom, // We need to know if the global room changed (teleportation)
         exitRequested,
-        clearExitRequest,
         exitRoom: contextExitRoom,
         enterRoom,
+        loadingRoom, setLoadingRoom,
         pendingDoorClick,
         isTeleporting,
         isFastTeleport,
@@ -111,74 +110,30 @@ const DoorSection = ({
         teleportPhase // We need this to delay reset until curtain is closed
     } = useScene();
 
-    const { unlockAchievement } = useAchievements();
     const { globalVolume, isMuted } = useAudio();
 
     // Audio Refs for 3D positional sound
     const hoverAudioRef = useRef();
     const openAudioRef = useRef();
     const closeAudioRef = useRef();
+    const roomReadyRef = useRef(false);
 
-    // Map label to ID for teleport matching
-    const doorId = useMemo(() => {
-        if (roomId) return roomId;
-
-        // Fallback for older code
-        if (label === 'THE GALLERY') return 'gallery';
-        if (label === 'THE STUDIO') return 'studio';
-        if (label === 'THE ABOUT') return 'about';
-        if (label === "LET'S CONNECT") return 'contact';
-        return null;
-    }, [label, roomId]);
-
-    // Listen for pending door click (auto-click after teleport)
+    // Close the old room behind the teleport curtain. Experience retains the camera.
+    const resetForTeleport = isTeleporting && teleportPhase === 'teleporting' && currentRoom === roomId;
+    if (resetForTeleport && isInsideRoom) {
+        setIsOpen(false);
+        setIsInsideRoom(false);
+        setIsAnimating(false);
+        setShouldRenderRoom(false);
+        setIsTiltLocked(false);
+    }
     useEffect(() => {
-        // Only trigger for segment 0 doors (closest to start) and matching ID
-        // We assume teleport always goes to segment 0
-        const isSegment0 = segmentIndex === 0;
+        if (!resetForTeleport) return;
+        roomReadyRef.current = false;
+        if (doorRef.current) doorRef.current.rotation.y = 0;
+        if (handleRef.current) handleRef.current.rotation.z = 0;
+    }, [resetForTeleport]);
 
-        if (pendingDoorClick && pendingDoorClick === doorId && isSegment0 && !isOpen && !isAnimating) {
-            handleClick({ stopPropagation: () => { }, isTeleport: true }); // Trigger click simulation with TELEPORT flag
-        }
-    }, [pendingDoorClick, doorId, segmentIndex, isOpen, isAnimating]);
-
-    // --- SILENT RESET FOR TELEPORTATION ---
-    // If a teleport starts (users clicks map), and we are inside THIS room,
-    // we must silently reset our state so we are "outside" and "closed"
-    // BUT only after the curtain is closed (phase === 'teleporting').
-    useEffect(() => {
-        // FIX: Added (currentRoom === doorId) check to ensure we only reset the OLD room
-        // FIX: Added (teleportPhase === 'teleporting') to wait for curtain to close
-        if (isTeleporting && teleportPhase === 'teleporting' && isInsideRoom && currentRoom === doorId) {
-            // console.log(`[DoorSection ${label}] Silent Reset triggered by teleport (Old Room)`);
-
-            // 1. Reset Internal State immediately
-            setIsOpen(false);
-            setIsInsideRoom(false);
-            setIsAnimating(false);
-            setShouldRenderRoom(false); // Unmount room content
-            setIsTiltLocked(false);
-            setRoomReady(false);
-            roomReadyRef.current = false;
-
-            // 2. Reset Door/Handle Rotation (Visuals)
-            // We can do this instantly or very quickly since screen is covered
-            if (doorRef.current) doorRef.current.rotation.y = 0;
-            if (handleRef.current) handleRef.current.rotation.z = 0;
-
-            // 3. Reset Camera Override 
-            // Important: DO NOT RELEASE control here. 
-            // Experience.jsx manages the override during "isTeleporting".
-            // If we release it here, useInfiniteCamera takes over before the new room is ready.
-            // setCameraOverride?.(false); <--- REMOVED
-
-            // 4. Reset Timers
-            if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-        }
-    }, [isTeleporting, teleportPhase, isInsideRoom, currentRoom, doorId, label, setCameraOverride]);
-
-    // Save camera state before entering room (for ESC exit)
-    // Save camera state before entering room (for ESC exit)
     // Now saving FULL rotation (x, y, z) to prevent snap on exit
     const savedCameraState = useRef({ x: 0, y: 0, z: 0, rotationX: 0, rotationY: 0, rotationZ: 0 });
     // Save position ALIGNED with door (intermediate step for exit)
@@ -209,14 +164,14 @@ const DoorSection = ({
     }, [originalWallTexture]);
 
     // Load door textures - use the right texture based on label
-    const doorTexturePath = DOOR_TEXTURES[label] || DOOR_TEXTURES['THE GALLERY'];
-    const doorTexture = useTexture(doorTexturePath);
+    const doorTexturePath = printArt?.doors[roomId] || DOOR_TEXTURES[label] || DOOR_TEXTURES['THE GALLERY'];
+    const doorTexture = useDoorTexture(doorTexturePath);
 
     const isTouch = isTouchDevice();
     const dummyTex = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-    const doorPaintedTexturePath = DOOR_PAINTED_TEXTURES[label] || DOOR_PAINTED_TEXTURES['THE GALLERY'];
-    const doorPaintedTexture = useTexture(isTouch ? dummyTex : doorPaintedTexturePath);
+    const doorPaintedTexturePath = printArt?.doors[roomId] || DOOR_PAINTED_TEXTURES[label] || DOOR_PAINTED_TEXTURES['THE GALLERY'];
+    const doorPaintedTexture = useDoorTexture(isTouch && !printArt ? dummyTex : doorPaintedTexturePath);
     const frameTexture = useTexture('/textures/corridor/doors/ramkasingledoors.webp');
     const handleTexture = useTexture('/textures/corridor/doors/klamkadodrzwi.webp');
     const handlePaintedTexture = useTexture(isTouch ? dummyTex : '/textures/corridor/doors/klamkadodrzwi_painted.webp');
@@ -225,31 +180,31 @@ const DoorSection = ({
 
     // Baseboard texture for door sections (1582x94 px, aspect 16.83:1)
     const baseboardTexture = useTexture('/textures/corridor/texturadoprogow.webp');
-    baseboardTexture.wrapS = baseboardTexture.wrapT = THREE.RepeatWrapping;
-    baseboardTexture.colorSpace = THREE.SRGBColorSpace;
 
     // Pre-create baseboard textures via useMemo (same pattern as legTexture above)
     const doorBoardWidth = (WALL_LENGTH - 1.1) / 2;
     const NATURAL_TILE_W = (1582 / 94) * 0.15; // = 2.524 units per natural tile
     const doorBbTexLeft = useMemo(() => {
         const tex = baseboardTexture.clone();
+        tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.rotation = 0; // Reset rotation (shared texture may have PI/2 from threshold)
         tex.offset.set(0, 0);
         tex.needsUpdate = true;
         tex.repeat.set(doorBoardWidth / NATURAL_TILE_W, 1);
         return tex;
-    }, [baseboardTexture]);
+    }, [baseboardTexture, doorBoardWidth, NATURAL_TILE_W]);
 
     const doorBbTexRight = useMemo(() => {
         const tex = baseboardTexture.clone();
+        tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.rotation = 0; // Reset rotation (shared texture may have PI/2 from threshold)
         tex.offset.set(0, 0);
         tex.needsUpdate = true;
         tex.repeat.set(doorBoardWidth / NATURAL_TILE_W, 1);
         return tex;
-    }, [baseboardTexture]);
+    }, [baseboardTexture, doorBoardWidth, NATURAL_TILE_W]);
 
     // Door dimensions - based on legacy texture aspect ratio (approx 0.376)
     const doorRatio = label === 'THE STUDIO' ? 0.388 : 0.376;
@@ -379,22 +334,163 @@ const DoorSection = ({
 
     useEffect(() => {
         return () => {
-            if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-            if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+            clearTimeout(entryTimer.current);
         };
     }, []);
+
+    const openDoor = useCallback((fastMode = false) => {
+        if (!doorRef.current) return;
+
+        setIsOpen(true);
+        const openAngle = side === 'left' ? Math.PI * 0.6 : -Math.PI * 0.6;
+
+        if (!fastMode && openAudioRef.current) {
+            const vol = isMuted ? 0 : DOOR_AUDIO_SETTINGS.openVolume * globalVolume;
+            openAudioRef.current.setVolume(vol);
+            if (openAudioRef.current.isPlaying) openAudioRef.current.stop();
+            openAudioRef.current.play();
+        }
+
+        // FAST MODE: Ultra-fast durations for teleport entry
+        const handleDuration = fastMode ? 0.01 : 0.15;
+        const doorDuration = fastMode ? 0.01 : 0.7;
+        const flyDuration = fastMode ? 0.01 : 1.5;
+
+        // Animate handle down first
+        if (handleRef.current) {
+            gsap.to(handleRef.current.rotation, {
+                z: side === 'left' ? 0.4 : -0.4,
+                duration: handleDuration,
+                ease: fastMode ? 'none' : 'power2.out'
+            });
+        }
+
+        gsap.to(doorRef.current.rotation, {
+            y: openAngle,
+            duration: doorDuration,
+            ease: fastMode ? 'none' : 'power2.out',
+            onComplete: () => {
+                // Door is open, now fly camera through the door
+                // Get the direction the camera is looking AT THE START
+                const direction = new THREE.Vector3();
+                camera.getWorldDirection(direction);
+
+                const flyDistance = enterDistance; // Fly through short vestibule (3) + into room
+
+                // Calculate TARGET position BEFORE animating (so flight path is straight)
+                const targetX = camera.position.x + direction.x * flyDistance;
+                const targetZ = camera.position.z + direction.z * flyDistance;
+
+                // STEP 1: Fly camera forward in a STRAIGHT LINE
+                gsap.to(camera.position, {
+                    x: targetX,
+                    z: targetZ,
+                    duration: flyDuration,
+                    ease: fastMode ? 'none' : 'power2.inOut',
+                    onComplete: () => {
+                        // Save position AFTER flight
+                        roomEntryState.current = {
+                            x: camera.position.x,
+                            y: camera.position.y,
+                            z: camera.position.z,
+                            rotationY: camera.rotation.y
+                        };
+
+                        // NO ROTATION needed - we are already looking perpendicular to corridor
+                        // Just mark as inside
+                        setIsAnimating(false);
+                        setIsInsideRoom(true);
+
+                        // Defer context update exactly 250ms to strictly avoid any
+                        // stutter during the very last frames of the GSAP animation loop.
+                        entryTimer.current = setTimeout(() => {
+                            enterRoom(roomId); // Use ID ('gallery') not label ('THE GALLERY')
+
+                            // FAST TELEPORT: Signal that room is ready - this opens the paper
+                            if (fastMode) {
+                                signalRoomReady();
+                            }
+                        }, 250);
+                    }
+                });
+            }
+        });
+    }, [side, camera, enterRoom, roomId, signalRoomReady, enterDistance, globalVolume, isMuted]);
+
+    const closeDoor = useCallback((onDoorClosed) => {
+        if (!doorRef.current || !isOpen) return;
+
+        setIsAnimating(true);
+
+        if (closeAudioRef.current) {
+            setTimeout(() => {
+                const vol = isMuted ? 0 : DOOR_AUDIO_SETTINGS.closeVolume * globalVolume;
+                if (closeAudioRef.current) {
+                    closeAudioRef.current.setVolume(vol);
+                    if (closeAudioRef.current.isPlaying) closeAudioRef.current.stop();
+                    closeAudioRef.current.play();
+                }
+            }, DOOR_AUDIO_SETTINGS.closeDelay * 1000);
+        }
+
+        // Reset handle
+        if (handleRef.current) {
+            gsap.to(handleRef.current.rotation, {
+                z: 0,
+                duration: 0.2,
+                ease: 'power2.out'
+            });
+        }
+
+        // Reverse brush-stroke reveal (un-paint the door)
+        if (doorMaterialRef.current) {
+            gsap.to(doorMaterialRef.current, {
+                uProgress: 0.0,
+                duration: 0.6,
+                ease: 'power2.out',
+                overwrite: true
+            });
+        }
+        if (handleMaterialRef.current) {
+            gsap.to(handleMaterialRef.current, {
+                uProgress: 0.0,
+                duration: 0.6,
+                ease: 'power2.out',
+                overwrite: true
+            });
+        }
+        // Hide painted layers after animation
+        if (handleHideDelayRef.current) handleHideDelayRef.current.kill();
+        handleHideDelayRef.current = gsap.delayedCall(0.65, () => {
+            if (handlePaintedRef.current) handlePaintedRef.current.visible = false;
+            if (doorPaintedRef.current) doorPaintedRef.current.visible = false;
+        });
+
+        gsap.to(doorRef.current.rotation, {
+            y: 0,
+            duration: 0.6,
+            ease: 'power2.in',
+            onComplete: () => {
+                setIsOpen(false);
+                setIsAnimating(false);
+                // Call optional completion callback
+                onDoorClosed?.();
+            }
+        });
+    }, [isOpen, globalVolume, isMuted]);
 
     const handleClick = useCallback((e) => {
         // e might be null or synthetic from teleport
         e?.stopPropagation?.();
         const isTeleport = e?.isTeleport || false;
-        if (isAnimating) return;
+        if (isAnimating || loadingRoom || (!isTeleport && (isTeleporting || currentRoom))) return;
 
         if (isOpen) {
             closeDoor();
             return;
         }
 
+        setLoadingRoom(roomId);
         // Reset cursor on transition
         document.body.style.cursor = "auto";
 
@@ -500,128 +596,29 @@ const DoorSection = ({
                     rotationY: camera.rotation.y
                 };
 
-                // Lazy Load Room:
-                // 1. Camera is now aligned.
-                // 2. Start rendering the room.
-                // 3. Door will open when room signals ready via onReady callback
-                //    OR after fallback timeout for rooms without onReady support
+                // Only a mounted room that has drawn its first frames may open the door.
                 setShouldRenderRoom(true);
-
-                // During FAST teleport, we still want to WAIT for the room to be ready!
-                // So we do NOT open immediately anymore. We let the onReady callback handle it.
-                // But we still set the flag so handleRoomReady knows to use fast animation.
-
-                // Fallback: If room doesn't call onReady within 8000ms, open door anyway
-                // This ensures all rooms work even if they don't implement onReady
-                loadTimeoutRef.current = setTimeout(() => {
-                    if (!roomReadyRef.current) {
-                        console.warn(`[DoorSection ${label}] Room load timeout - forcing open`);
-                        roomReadyRef.current = true;
-                        setRoomReady(true);
-                        // If it timed out, we still use the current mode preference
-                        openDoor(useFastMode);
-                    }
-                }, 8000);
             }
         });
-    }, [camera, side, isOpen, isAnimating, setCameraOverride, isFastTeleport]);
+    }, [camera, side, isOpen, isAnimating, setCameraOverride, isFastTeleport, closeDoor, position,
+        isTeleporting, loadingRoom, setLoadingRoom, roomId, currentRoom]);
 
-    const openDoor = useCallback((fastMode = false) => {
-        if (!doorRef.current) return;
-
-        setIsOpen(true);
-        const openAngle = side === 'left' ? Math.PI * 0.6 : -Math.PI * 0.6;
-
-        if (!fastMode && openAudioRef.current) {
-            const vol = isMuted ? 0 : DOOR_AUDIO_SETTINGS.openVolume * globalVolume;
-            openAudioRef.current.setVolume(vol);
-            if (openAudioRef.current.isPlaying) openAudioRef.current.stop();
-            openAudioRef.current.play();
-        }
-
-        // FAST MODE: Ultra-fast durations for teleport entry
-        const handleDuration = fastMode ? 0.01 : 0.15;
-        const doorDuration = fastMode ? 0.01 : 0.7;
-        const flyDuration = fastMode ? 0.01 : 1.5;
-
-        // Animate handle down first
-        if (handleRef.current) {
-            gsap.to(handleRef.current.rotation, {
-                z: side === 'left' ? 0.4 : -0.4,
-                duration: handleDuration,
-                ease: fastMode ? 'none' : 'power2.out'
-            });
-        }
-
-        gsap.to(doorRef.current.rotation, {
-            y: openAngle,
-            duration: doorDuration,
-            ease: fastMode ? 'none' : 'power2.out',
-            onComplete: () => {
-                // Door is open, now fly camera through the door
-                // Get the direction the camera is looking AT THE START
-                const direction = new THREE.Vector3();
-                camera.getWorldDirection(direction);
-
-                const flyDistance = enterDistance; // Fly through short vestibule (3) + into room
-
-                // Calculate TARGET position BEFORE animating (so flight path is straight)
-                const targetX = camera.position.x + direction.x * flyDistance;
-                const targetZ = camera.position.z + direction.z * flyDistance;
-
-                // STEP 1: Fly camera forward in a STRAIGHT LINE
-                gsap.to(camera.position, {
-                    x: targetX,
-                    z: targetZ,
-                    duration: flyDuration,
-                    ease: fastMode ? 'none' : 'power2.inOut',
-                    onComplete: () => {
-                        // Save position AFTER flight
-                        roomEntryState.current = {
-                            x: camera.position.x,
-                            y: camera.position.y,
-                            z: camera.position.z,
-                            rotationY: camera.rotation.y
-                        };
-
-                        // NO ROTATION needed - we are already looking perpendicular to corridor
-                        // Just mark as inside
-                        setIsAnimating(false);
-                        setIsInsideRoom(true);
-
-                        // Defer context update exactly 250ms to strictly avoid any
-                        // stutter during the very last frames of the GSAP animation loop.
-                        setTimeout(() => {
-                            enterRoom(doorId); // Use ID ('gallery') not label ('THE GALLERY')
-                            onEnter?.();
-
-                            // FAST TELEPORT: Signal that room is ready - this opens the paper
-                            if (fastMode) {
-                                signalRoomReady();
-                            }
-                        }, 250);
-                    }
-                });
-            }
-        });
-    }, [side, onEnter, camera, enterRoom, doorId, signalRoomReady]);
+    // Start the camera move on the next frame, once the corridor has repositioned.
+    useEffect(() => {
+        if (pendingDoorClick !== roomId || segmentIndex !== 0 || isOpen || isAnimating) return;
+        const frame = requestAnimationFrame(() => handleClick({ isTeleport: true }));
+        return () => cancelAnimationFrame(frame);
+    }, [pendingDoorClick, roomId, segmentIndex, isOpen, isAnimating, handleClick]);
 
     // Handle room ready callback - open door when room is fully loaded
-    // Use ref to prevent multiple calls (state might not update fast enough)
-    const roomReadyRef = useRef(false);
-
     const handleRoomReady = useCallback(() => {
         // Guard: only call openDoor once
-        if (roomReadyRef.current) return;
-
-        // Clear the fallback timeout since we are ready
-        if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+        if (roomReadyRef.current || !shouldRenderRoom) return;
 
         roomReadyRef.current = true;
-        setRoomReady(true);
         // Use the current context state to decide if we should do a fast open
         openDoor(isFastTeleport);
-    }, [openDoor, isFastTeleport]);
+    }, [openDoor, isFastTeleport, shouldRenderRoom]);
 
     // Exit room function - TRUE REVERSE animation (like rewinding video)
     const exitRoom = useCallback(() => {
@@ -717,7 +714,6 @@ const DoorSection = ({
                                 setIsInsideRoom(false);
                                 setIsAnimating(false);
                                 setIsTiltLocked(false);
-                                setRoomReady(false);
                                 roomReadyRef.current = false;
 
                                 setShouldRenderRoom(false);
@@ -729,96 +725,14 @@ const DoorSection = ({
                 });
             }
         });
-    }, [isInsideRoom, isAnimating, camera, setCameraOverride, contextExitRoom]);
-
-    // ESC key listener for exiting room
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            if (isDraftRoomBlockingSceneInput()) return;
-            if (e.key === 'Escape' && isInsideRoom && !isAnimating) {
-                exitRoom();
-            }
-        };
-
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isInsideRoom, isAnimating, exitRoom]);
+    }, [isInsideRoom, isAnimating, camera, setCameraOverride, contextExitRoom, closeDoor]);
 
     // Listen for exit request from UI back button
     useEffect(() => {
-        if (exitRequested && isInsideRoom && !isAnimating) {
-            // Note: We deliberately do NOT call clearExitRequest() here.
-            // Calling it triggers an immediate global React Context update exactly
-            // when we want to start a 60 FPS GSAP animation. 
-            // setExitRequested(false) will be handled safely at the end of the 
-            // animation by contextExitRoom().
-            exitRoom(); // Trigger the exit animation
-        }
+        if (!exitRequested || !isInsideRoom || isAnimating) return;
+        const frame = requestAnimationFrame(exitRoom);
+        return () => cancelAnimationFrame(frame);
     }, [exitRequested, isInsideRoom, isAnimating, exitRoom]);
-
-    const closeDoor = useCallback((onDoorClosed) => {
-        if (!doorRef.current || !isOpen) return;
-        if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-        if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
-
-        setIsAnimating(true);
-
-        if (closeAudioRef.current) {
-            setTimeout(() => {
-                const vol = isMuted ? 0 : DOOR_AUDIO_SETTINGS.closeVolume * globalVolume;
-                if (closeAudioRef.current) {
-                    closeAudioRef.current.setVolume(vol);
-                    if (closeAudioRef.current.isPlaying) closeAudioRef.current.stop();
-                    closeAudioRef.current.play();
-                }
-            }, DOOR_AUDIO_SETTINGS.closeDelay * 1000);
-        }
-
-        // Reset handle
-        if (handleRef.current) {
-            gsap.to(handleRef.current.rotation, {
-                z: 0,
-                duration: 0.2,
-                ease: 'power2.out'
-            });
-        }
-
-        // Reverse brush-stroke reveal (un-paint the door)
-        if (doorMaterialRef.current) {
-            gsap.to(doorMaterialRef.current, {
-                uProgress: 0.0,
-                duration: 0.6,
-                ease: 'power2.out',
-                overwrite: true
-            });
-        }
-        if (handleMaterialRef.current) {
-            gsap.to(handleMaterialRef.current, {
-                uProgress: 0.0,
-                duration: 0.6,
-                ease: 'power2.out',
-                overwrite: true
-            });
-        }
-        // Hide painted layers after animation
-        if (handleHideDelayRef.current) handleHideDelayRef.current.kill();
-        handleHideDelayRef.current = gsap.delayedCall(0.65, () => {
-            if (handlePaintedRef.current) handlePaintedRef.current.visible = false;
-            if (doorPaintedRef.current) doorPaintedRef.current.visible = false;
-        });
-
-        gsap.to(doorRef.current.rotation, {
-            y: 0,
-            duration: 0.6,
-            ease: 'power2.in',
-            onComplete: () => {
-                setIsOpen(false);
-                setIsAnimating(false);
-                // Call optional completion callback
-                onDoorClosed?.();
-            }
-        });
-    }, [isOpen]);
 
     // Handle hover effects
     const handlePointerEnter = () => {
@@ -935,14 +849,9 @@ const DoorSection = ({
     const doorPivotX = side === 'left' ? -doorWidth / 2 : doorWidth / 2;
     const doorMeshX = side === 'left' ? doorWidth / 2 : -doorWidth / 2;
 
-    // Handle position on door (based on texture - handle is on the right side for left doors)
-    const handlePivotX = side === 'left' ? doorWidth * 0.25 : -doorWidth * 0.25;
 
     // Sign texture mapping - now uses a single empty sign texture
     const signTextureUrl = '/textures/corridor/pustatabliczka.webp';
-    const signLegacyRatio = 1.792; // 2752x1536
-    const signHeight = 0.55;
-    const signWidth = signHeight * signLegacyRatio;
     const signTexture = useTexture(signTextureUrl);
 
     return (
@@ -952,7 +861,7 @@ const DoorSection = ({
             <group ref={groupRef}>
                 {/* Wall segment with door hole */}
                 <mesh position={[wallOffsetX, 0, 0]} geometry={wallWithHoleGeometry}>
-                    <meshBasicMaterial color="#e0e0e0" map={wallTexture} roughness={1} metalness={0} side={THREE.DoubleSide} />
+                    <meshBasicMaterial {...wallFinish} map={wallTexture} roughness={1} metalness={0} side={THREE.DoubleSide} />
                 </mesh>
 
                 {/* === ARROW DECORATION === */}
@@ -970,7 +879,7 @@ const DoorSection = ({
                     scale={[0.5, 0.5, 1]}
                 >
                     <planeGeometry args={[1, 0.5]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#b24e2a')}
                         map={arrowTexture}
                         transparent={true}
                         alphaTest={0.1}
@@ -993,7 +902,7 @@ const DoorSection = ({
                     scale={[-0.5, 0.5, 1]}
                 >
                     <planeGeometry args={[1, 0.5]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#b24e2a')}
                         map={arrowTexture}
                         transparent={true}
                         alphaTest={0.1}
@@ -1005,7 +914,7 @@ const DoorSection = ({
                 {/* Baseboard (Listwa) Left side of door */}
                 <mesh position={[wallOffsetX - 1.4, -CORRIDOR_HEIGHT / 2 + 0.075, 0.02]}>
                     <planeGeometry args={[doorBoardWidth, 0.15]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#8c4e32')}
                         map={doorBbTexLeft}
                         roughness={0.8}
                         side={THREE.DoubleSide}
@@ -1015,7 +924,7 @@ const DoorSection = ({
                 {/* Baseboard (Listwa) Right side of door */}
                 <mesh position={[wallOffsetX + 1.4, -CORRIDOR_HEIGHT / 2 + 0.075, 0.02]}>
                     <planeGeometry args={[doorBoardWidth, 0.15]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#8c4e32')}
                         map={doorBbTexRight}
                         roughness={0.8}
                         side={THREE.DoubleSide}
@@ -1029,6 +938,7 @@ const DoorSection = ({
                     const THRESH_W = 1.1;   // Szerokość (wzdłuż X lokalnego = wzdłuż ściany)
                     const THRESH_D = 0.15;  // Głębokość (wzdłuż Z lokalnego = w głąb korytarza)
                     const threshTex = baseboardTexture.clone();
+                    threshTex.colorSpace = THREE.SRGBColorSpace;
                     threshTex.needsUpdate = true;
                     threshTex.wrapS = threshTex.wrapT = THREE.RepeatWrapping;
                     threshTex.rotation = 0;
@@ -1040,7 +950,7 @@ const DoorSection = ({
                             rotation={[-Math.PI / 2, 0, 0]}
                         >
                             <planeGeometry args={[THRESH_W, THRESH_D]} />
-                            <meshBasicMaterial color="#e0e0e0"
+                            <meshBasicMaterial color={tint('#ce874e')}
                                 map={threshTex}
                                 roughness={0.9}
                                 metalness={0}
@@ -1062,7 +972,7 @@ const DoorSection = ({
                         <mesh>
                             {/* Adjusted size for the signs - assuming rectangular aspect ratio */}
                             <planeGeometry args={[1.3, 0.65]} />
-                            <meshBasicMaterial color="#e0e0e0"
+                            <meshBasicMaterial color={tint('#ffda84')}
                                 map={signTexture}
                                 transparent={true}
                                 alphaTest={0.1}
@@ -1074,7 +984,7 @@ const DoorSection = ({
                         {label === 'THE GALLERY' && (
                             <group position={[0, 0, 0.01]}>
                                 <Text
-                                    font="/fonts/CabinSketch-Bold.ttf"
+                                    font="/fonts/CabinSketch-Bold.woff"
                                     fontSize={0.25}
                                     color="#111111"
                                     anchorX="center"
@@ -1084,7 +994,7 @@ const DoorSection = ({
                                     THE
                                 </Text>
                                 <Text
-                                    font="/fonts/CabinSketch-Bold.ttf"
+                                    font="/fonts/CabinSketch-Bold.woff"
                                     fontSize={0.25}
                                     color="#111111"
                                     anchorX="center"
@@ -1098,7 +1008,7 @@ const DoorSection = ({
                         {label === 'THE STUDIO' && (
                             <group position={[0, 0, 0.01]}>
                                 <Text
-                                    font="/fonts/CabinSketch-Bold.ttf"
+                                    font="/fonts/CabinSketch-Bold.woff"
                                     fontSize={0.25}
                                     color="#111111"
                                     anchorX="center"
@@ -1108,7 +1018,7 @@ const DoorSection = ({
                                     THE
                                 </Text>
                                 <Text
-                                    font="/fonts/CabinSketch-Bold.ttf"
+                                    font="/fonts/CabinSketch-Bold.woff"
                                     fontSize={0.25}
                                     color="#111111"
                                     anchorX="center"
@@ -1121,7 +1031,7 @@ const DoorSection = ({
                         )}
                         {label === 'THE ABOUT' && (
                             <Text
-                                font="/fonts/CabinSketch-Bold.ttf"
+                                font="/fonts/CabinSketch-Bold.woff"
                                 fontSize={0.30}
                                 color="#111111"
                                 anchorX="center"
@@ -1133,7 +1043,7 @@ const DoorSection = ({
                         )}
                         {label === "LET'S CONNECT" && (
                             <Text
-                                font="/fonts/CabinSketch-Bold.ttf"
+                                font="/fonts/CabinSketch-Bold.woff"
                                 fontSize={0.25}
                                 color="#111111"
                                 anchorX="center"
@@ -1149,7 +1059,7 @@ const DoorSection = ({
                     {/* Moved to Z = 0.04 to sit in front of baseboards (Z=0.02), hiding the hole edges */}
                     <mesh position={[0, -0.1, 0.04]} scale={[side === 'right' ? -1 : 1, 1, 1]}>
                         <planeGeometry args={[frameWidth, frameHeight]} />
-                        <meshBasicMaterial color="#e0e0e0"
+                        <meshBasicMaterial color={tint('#a05b32')}
                             map={frameTexture}
                             transparent={true}
                             alphaTest={0.1}
@@ -1160,7 +1070,7 @@ const DoorSection = ({
                     {/* === DOOR INTERIOR CORRIDOR + ROOM === */}
                     {/* Always render, but pass showRoom prop for lazy loading giant room */}
                     <RoomInterior
-                        label={label}
+                        roomId={roomId}
                         showRoom={shouldRenderRoom}
                         onReady={handleRoomReady}
                         isExiting={isInsideRoom && isAnimating}
@@ -1187,7 +1097,7 @@ const DoorSection = ({
                             scale={[(side === 'right' && label !== 'THE STUDIO') ? -1 : 1, 1, 1]}
                         >
                             <planeGeometry args={[doorWidth, doorHeight]} />
-                            <meshBasicMaterial color="#e0e0e0"
+                            <meshBasicMaterial color={tint('#ffffff')}
                                 map={doorPaintedTexture}
                                 transparent={true}
                                 alphaTest={0.5}
@@ -1201,7 +1111,7 @@ const DoorSection = ({
                             scale={[(side === 'right' && label !== 'THE STUDIO') ? -1 : 1, 1, 1]}
                         >
                             <planeGeometry args={[doorWidth, doorHeight]} />
-                            <revealMaterial color="#e0e0e0"
+                            <revealMaterial color={tint('#fff1de')}
                                 ref={doorMaterialRef}
                                 map={doorTexture}
                                 transparent={true}
@@ -1218,7 +1128,7 @@ const DoorSection = ({
                             scale={[side === 'right' ? -1 : 1, 1, 1]}
                         >
                             <planeGeometry args={[doorWidth, doorHeight]} />
-                            <meshBasicMaterial color="#e0e0e0"
+                            <meshBasicMaterial color={tint('#578aa6')}
                                 map={doorBackTexture}
                                 transparent={true}
                                 alphaTest={0.1}
@@ -1232,7 +1142,7 @@ const DoorSection = ({
                             {/* Painted handle (behind) - hidden after 2 frames */}
                             <mesh ref={handlePaintedRef} position={[side === 'left' ? -0.50 : 0.50, 0.14, -0.001]} scale={[side === 'right' ? -1 : 1, 1, 1]}>
                                 <planeGeometry args={[doorWidth, doorHeight]} />
-                                <meshBasicMaterial color="#e0e0e0"
+                                <meshBasicMaterial color={tint('#fff3bd')}
                                     map={handlePaintedTexture}
                                     transparent={true}
                                     alphaTest={0.5}
@@ -1242,7 +1152,7 @@ const DoorSection = ({
                             {/* Sketch handle overlay (front) */}
                             <mesh position={[side === 'left' ? -0.50 : 0.50, 0.14, 0]} scale={[side === 'right' ? -1 : 1, 1, 1]}>
                                 <planeGeometry args={[doorWidth, doorHeight]} />
-                                <revealMaterial color="#e0e0e0"
+                                <revealMaterial color={tint('#ffab21')}
                                     ref={handleMaterialRef}
                                     map={handleTexture}
                                     transparent={true}

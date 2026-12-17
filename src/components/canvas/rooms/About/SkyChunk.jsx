@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame, useThree, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
+import { usePerformance } from '../../../../context/PerformanceContext';
 
 const offsetRotation = new THREE.Euler(0, -Math.PI / 3, 0);
 const offsetQuaternion = new THREE.Quaternion().setFromEuler(offsetRotation);
@@ -35,6 +36,7 @@ const CLOUD_TEXTURES = [
 ];
 
 const SkyChunk = ({ chunkIndex = 0, seed = 0, scrollProgressRef }) => {
+    const { reducedMotion } = usePerformance();
     const zOffset = -(chunkIndex * CHUNK_LENGTH) - 15;
 
     const clouds = useMemo(() => {
@@ -73,7 +75,7 @@ const SkyChunk = ({ chunkIndex = 0, seed = 0, scrollProgressRef }) => {
                     scale={cloud.scale}
                     baseOpacity={cloud.baseOpacity}
                     textureIndex={cloud.textureIndex}
-                    driftSpeed={cloud.driftSpeed}
+                    driftSpeed={reducedMotion ? 0 : cloud.driftSpeed}
                     driftAmount={cloud.driftAmount}
                     bobAmount={cloud.bobAmount}
                     timeOffset={cloud.timeOffset}
@@ -156,7 +158,7 @@ const Cloud = ({
 
         // === DRIFT ANIMATION ===
         const driftX = Math.sin(time * driftSpeed + timeOffset) * driftAmount;
-        const driftY = Math.sin(time * driftSpeed * 0.7 + timeOffset + 1.5) * bobAmount;
+        const driftY = Math.sin(time * driftSpeed * 3.2 + timeOffset + 1.5) * bobAmount;
 
         // Apply drift and evasion to position
         meshRef.current.position.x = basePosition.current[0] + driftX + evasionX;
