@@ -1,3 +1,9 @@
+import { printArt } from '../../../../config/texturePreloadList';
+import PaperModel from '../../art/PaperModel';
+import Illustration from '../../art/Illustration';
+import RoomCat from '../../art/RoomCat';
+import seatShadow from '../../corridor/salah-cetak/shading.svg';
+import { usePerformance } from '../../../../context/PerformanceContext';
 import { useRef, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Text, PositionalAudio } from '@react-three/drei';
@@ -10,12 +16,34 @@ import { useAudio } from '../../../../context/AudioManager';
 import { useSecrets } from '../../../../context/SecretsContext';
 import { SECRET_IDS } from '../../../../data/secretContent';
 import { BLUEPRINT_THEME } from '../../../../utils/blueprintTheme';
+import { flightRoll, MAX_FLIGHT_BANK } from '../../../../utils/sceneMotion';
 import { isDraftRoomBlockingSceneInput } from '../../../../utils/modalState';
 
 const CHUNK_LENGTH = 40;
+const prints = printArt?.rooms.about;
+
+// The paper nose points down -Z. All four drawings share a seat at (129,353)
+// in a 360px cell, so the swinging tail never displaces the passenger.
+function PaperPilot() {
+    const width = 0.72;
+    const original = <PaperAirplane scale={0.76} color="#fff3df" />;
+    return (
+        <>
+            <PaperModel url={prints.model} rotation-y={Math.PI / 2} scale={1.11}
+                position-y={-0.195} fallback={original} />
+            <Illustration url={seatShadow} position={[0, 0.128, 0.43]} width={0.62}
+                rotation-x={-Math.PI / 2} renderOrder={-1} />
+            <group position={[0, 0.119, 0.43]} rotation-x={-0.32}>
+                <RoomCat room="about" width={width}
+                    position={[(0.5 - 129 / 360) * width, (353 / 360 - 0.5) * width, 0]} />
+            </group>
+        </>
+    );
+}
+
 const AIRPLANE_SECRET_THRESHOLD = 3;
 
-export const AUDIO_SETTINGS = {
+const AUDIO_SETTINGS = {
     volume: 2.5,
     distance: 2,
     rolloff: 0.8
@@ -33,7 +61,7 @@ const AirplaneSecretLabel = () => {
             color={BLUEPRINT_THEME.line}
             anchorX="left"
             anchorY="middle"
-            font="/fonts/CabinSketch-Regular.ttf"
+            font="/fonts/CabinSketch-Regular.woff"
         >
             {'paper pilot unlocked'}
         </Text>
@@ -50,10 +78,11 @@ const BlueprintGrid = () => {
     );
 };
 
-const AboutRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
+const AboutRoom = ({ onReady, isExiting }) => {
     const { camera } = useThree();
     const { isTeleporting, overlayContent } = useScene();
-    const { showTutorial, unlockAchievement, hidePopup } = useAchievements();
+    const { unlockAchievement, hidePopup } = useAchievements();
+    const { reducedMotion } = usePerformance();
     const { discoverSecret } = useSecrets();
     const { globalVolume, isMuted } = useAudio();
     const effectiveVolume = isMuted ? 0 : AUDIO_SETTINGS.volume * globalVolume;
@@ -120,16 +149,15 @@ const AboutRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
                 hasSignaledReady.current = true;
                 onReady?.();
-                if (!isTeleporting && !isExiting && !isWarmup) {
-                    setTimeout(() => showTutorial('about_fly'), 2000);
-                }
             }
         }
 
         if (isTeleporting) return;
 
-        scrollPosition.current += scrollVelocity.current * delta * 60;
-        scrollVelocity.current *= 0.95;
+        // Integrate the glide over time so the same swipe travels equally far at 30 or 120 Hz.
+        const decay = Math.pow(0.95, delta * 60);
+        scrollPosition.current += scrollVelocity.current * (1 - decay) / 0.05;
+        scrollVelocity.current *= decay;
         if (Math.abs(scrollVelocity.current) < 0.001) {
             scrollVelocity.current = 0;
         }
@@ -140,7 +168,7 @@ const AboutRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
         if (isExiting) return;
 
-        if (!isFlightActive.current && scrollPosition.current > 0.5) {
+        if (!isFlightActive.current && Math.abs(scrollPosition.current) > 0.5) {
             isFlightActive.current = true;
             baseCameraRotation.current = {
                 x: camera.rotation.x,
@@ -150,27 +178,27 @@ const AboutRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
         }
 
         if (isFlightActive.current) {
-            const chunkProgress = (scrollPosition.current % CHUNK_LENGTH) / CHUNK_LENGTH;
-            let bankAngle = Math.sin(chunkProgress * Math.PI * 2) * 0.12;
-            let pitchAngle = Math.sin(chunkProgress * Math.PI * 4) * 0.05;
-            const flightProgress = Math.min(1, (scrollPosition.current - 0.5) / 5.0);
-            bankAngle *= flightProgress;
-            pitchAngle *= flightProgress;
+            const phase = scrollPosition.current / CHUNK_LENGTH * Math.PI * 2;
+            const speed = Math.min(1, Math.abs(scrollVelocity.current) * 3);
+            currentBank.current = reducedMotion ? 0 : THREE.MathUtils.damp(currentBank.current, Math.sin(phase) * speed * MAX_FLIGHT_BANK, 5, delta);
+            currentPitch.current = reducedMotion ? 0 : THREE.MathUtils.damp(currentPitch.current, Math.sin(phase * 2) * speed * 0.025, 5, delta);
 
-            const lerpSpeed = 1 - Math.pow(0.02, delta);
-            currentBank.current = THREE.MathUtils.lerp(currentBank.current, bankAngle, lerpSpeed);
-            currentPitch.current = THREE.MathUtils.lerp(currentPitch.current, pitchAngle, lerpSpeed);
-
-            camera.rotation.x = baseCameraRotation.current.x + currentPitch.current;
-            camera.rotation.z = baseCameraRotation.current.z + currentBank.current;
+            camera.rotation.set(
+                baseCameraRotation.current.x + currentPitch.current,
+                camera.rotation.y,
+                baseCameraRotation.current.z + currentBank.current
+            );
         } else {
             currentBank.current = 0;
             currentPitch.current = 0;
         }
 
         if (airplaneGroupRef.current) {
-            airplaneGroupRef.current.rotation.x = currentPitch.current * 3 + 0.1;
-            airplaneGroupRef.current.rotation.z = -currentBank.current * 2;
+            const time = state.clock.elapsedTime;
+            const glide = prints && !reducedMotion ? Math.sin(time * 2.4) : 0;
+            airplaneGroupRef.current.rotation.x = (prints ? 0.43 : 0.1) + currentPitch.current * 2 + glide * 0.022;
+            airplaneGroupRef.current.position.y = prints ? -0.24 + glide * 0.047 : -0.3;
+            airplaneGroupRef.current.rotation.z = flightRoll(time, currentBank.current, reducedMotion);
         }
     });
 
@@ -221,24 +249,21 @@ const AboutRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
 
     return (
         <group ref={roomRef} position={[0, 0, -25]}>
-            {!isWarmup && (
-                <PositionalAudio
-                    ref={audioRef}
-                    url="/sounds/szumwiatru.mp3"
-                    distanceModel="exponential"
-                    refDistance={AUDIO_SETTINGS.distance}
-                    rolloffFactor={AUDIO_SETTINGS.rolloff}
-                    loop
-                    autoplay
-                    volume={effectiveVolume}
-                />
-            )}
+            <PositionalAudio
+                ref={audioRef}
+                url="/sounds/szumwiatru.mp3"
+                distanceModel="exponential"
+                refDistance={AUDIO_SETTINGS.distance}
+                rolloffFactor={AUDIO_SETTINGS.rolloff}
+                loop
+                autoplay
+                volume={effectiveVolume}
+            />
 
             <group ref={airplaneGroupRef} position={[0, -0.3, 1]} onPointerDown={handleAirplaneSecretClick}>
-                <PaperAirplane
-                    scale={0.8}
-                    color={isBlueprintMode() ? BLUEPRINT_THEME.paper : '#faf8f5'}
-                />
+                {prints ? <PaperPilot /> : (
+                    <PaperAirplane scale={0.8} color={isBlueprintMode() ? BLUEPRINT_THEME.paper : '#faf8f5'} />
+                )}
                 <AirplaneSecretLabel />
                 <mesh position={[0, 0, 0.08]} onPointerDown={handleAirplaneSecretClick}>
                     <planeGeometry args={[1.35, 0.9]} />
@@ -247,6 +272,7 @@ const AboutRoom = ({ showRoom, onReady, isExiting, isWarmup }) => {
             </group>
 
             <InfiniteSkyManager scrollProgressRef={scrollPosition} />
+            {prints && <Illustration url={prints.mountains} width={202} fog={false} opacity={0.68} position={[0, -26, -62]} />}
             <BlueprintGrid />
 
             <mesh position={[0, 0, -200]}>

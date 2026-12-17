@@ -8,9 +8,7 @@ gsap.registerPlugin(TextPlugin);
 
 const GlobalOverlay = () => {
     const { overlayContent, closeOverlay } = useScene();
-    const [isVisible, setIsVisible] = useState(false);
-    const [animateOpen, setAnimateOpen] = useState(false);
-
+    const [cachedContent, setCachedContent] = useState(null);
     // Check if mobile based on window width
     const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
@@ -20,70 +18,29 @@ const GlobalOverlay = () => {
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
+    // Keep the previous card mounted while the exit transition plays.
     useEffect(() => {
-        if (overlayContent) {
-            setIsVisible(true);
-            // Delay animation to allow DOM mount and initial 'closed' layout paint
-            const delayAnim = setTimeout(() => {
-                setAnimateOpen(true);
-            }, 50); // 50ms is safe for React render + browser paint
-            return () => clearTimeout(delayAnim);
-        } else {
-            setAnimateOpen(false);
-            // Wait for exit animation (should match transition duration ~0.6-1s)
-            const timer = setTimeout(() => setIsVisible(false), 800);
-            return () => clearTimeout(timer);
-        }
-    }, [overlayContent]);
+        if (overlayContent === cachedContent) return;
+        const timer = overlayContent
+            ? setTimeout(() => setCachedContent(overlayContent), 50)
+            : setTimeout(() => setCachedContent(null), 800);
+        return () => clearTimeout(timer);
+    }, [overlayContent, cachedContent]);
 
-    // Keep content visible during exit animation using a dedicated cache
-    const [cachedContent, setCachedContent] = useState(null);
-    useEffect(() => {
-        if (overlayContent) {
-            setCachedContent(overlayContent);
-        }
-    }, [overlayContent]);
-
-    // Wyłączamy "return null", żeby ciężkie filtry rozmycia i SVG były osadzone w DOM
-    // i nie powodowały zacięć podczas pierwszego wywołania.
-    // if (!isVisible && !overlayContent && !cachedContent) return null;
-
-    // DUMMY RENDER MOCK - Pre-render the heaviest layout (certificate_grid) invisibly
-    // to calculate CSS layout costs on page load, NOT on first click.
-    const dummyGridContent = {
-        title: 'Loading...',
-        layout: 'certificate_grid',
-        items: [
-            { label: '', date: '', image: '' },
-            { label: '', date: '', image: '' },
-            { label: '', date: '', image: '' },
-            { label: '', date: '', image: '' }
-        ],
-        platformConfig: { label: '...' }
-    };
-
-    const content = overlayContent || cachedContent || dummyGridContent;
-
-    // Propagate animateOpen state to control CSS transitions
-    return <ContentCard content={content} isOpen={animateOpen} onClose={closeOverlay} isMobile={isMobile} />;
+    const content = overlayContent || cachedContent;
+    if (!content) return null;
+    return <ContentCard content={content} isOpen={overlayContent === cachedContent} onClose={closeOverlay} isMobile={isMobile} />;
 };
 
 const ContentCard = ({ content, isOpen, onClose, isMobile }) => {
-    if (!content) return null;
-
     const label = content.platformConfig?.label || 'Content';
     const rawUrl = typeof content.url === 'string' ? content.url.trim() : '';
-    const hasExternalUrl = rawUrl && rawUrl !== '#' && rawUrl !== '-' && rawUrl.toLowerCase() !== 'coming soon';
+    const hasExternalUrl = rawUrl.startsWith('https://');
     const disabledActionLabel = content.actionLabel || 'PRIVATE';
 
-    const [showGallery, setShowGallery] = useState(false);
-
-    // Reset gallery state when overlay closes
-    useEffect(() => {
-        if (!isOpen) {
-            setShowGallery(false);
-        }
-    }, [isOpen]);
+    const [galleryOpen, setShowGallery] = useState(false);
+    const showGallery = galleryOpen && isOpen;
+    if (!isOpen && galleryOpen) setShowGallery(false);
 
     // GSAP TextPlugin typing effect for description
     const descriptionRef = useRef(null);

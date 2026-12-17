@@ -28,7 +28,7 @@ const Secret404Tag = () => {
                 position={[0, 0, 0.01]}
                 fontSize={0.08}
                 color={isBlueprintMode() ? BLUEPRINT_THEME.line : '#555555'}
-                font="/fonts/CabinSketch-Bold.ttf"
+                font="/fonts/CabinSketch-Bold.woff"
                 anchorX="center"
                 anchorY="middle"
             >
@@ -46,7 +46,7 @@ const BlueprintThoughtBubble = () => {
             position={[0.95, 1.08, 0.56]}
             fontSize={0.06}
             color={BLUEPRINT_THEME.line}
-            font="/fonts/CabinSketch-Regular.ttf"
+            font="/fonts/CabinSketch-Regular.woff"
             anchorX="left"
             anchorY="middle"
         >
@@ -204,7 +204,7 @@ const SketchElement = ({
 }) => {
     const ref = useRef();
     const innerRef = useRef();
-    const [dimensions, setDimensions] = useState({ width: 1, height: 1 });
+    const width = scale * texture.image.width / texture.image.height;
     const [hovered, setHovered] = useState(false);
 
     useEffect(() => {
@@ -215,16 +215,6 @@ const SketchElement = ({
             if (isInteractive && hovered) document.body.style.cursor = 'auto';
         };
     }, [hovered, isInteractive]);
-
-    useEffect(() => {
-        if (texture.image) {
-            const aspectRatio = texture.image.width / texture.image.height;
-            setDimensions({
-                width: scale * aspectRatio,
-                height: scale
-            });
-        }
-    }, [texture, scale]);
 
     useFrame((state) => {
         if (!ref.current) return;
@@ -239,11 +229,11 @@ const SketchElement = ({
         <group ref={ref} position={position}>
             <group ref={innerRef}>
                 <mesh position={[0.01, -0.01, -0.01]} raycast={() => null}>
-                    <planeGeometry args={[dimensions.width, dimensions.height]} />
+                    <planeGeometry args={[width, scale]} />
                     <meshBasicMaterial color="#e0e0e0" map={texture} transparent opacity={0.15} side={THREE.DoubleSide} depthWrite={false} alphaTest={0.5} />
                 </mesh>
                 <mesh>
-                    <planeGeometry args={[dimensions.width, dimensions.height]} />
+                    <planeGeometry args={[width, scale]} />
                     <meshBasicMaterial color="#e0e0e0" map={texture} transparent side={THREE.DoubleSide} depthWrite={false} alphaTest={0.5} />
                 </mesh>
                 <mesh
@@ -252,7 +242,7 @@ const SketchElement = ({
                     onPointerOver={isInteractive ? (e) => { e.stopPropagation(); setHovered(true); } : undefined}
                     onPointerOut={isInteractive ? (e) => { e.stopPropagation(); setHovered(false); } : undefined}
                 >
-                    <planeGeometry args={[dimensions.width, dimensions.height]} />
+                    <planeGeometry args={[width, scale]} />
                     <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
                 </mesh>
             </group>

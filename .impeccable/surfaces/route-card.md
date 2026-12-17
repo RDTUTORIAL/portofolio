@@ -17,7 +17,7 @@ Visitors arrive from a shared link, most often on a phone. Within seconds they s
 
 ## Proof and Content
 
-Use the confirmed name, "Creative Software Engineer" role, existing profile line, incumbent avatar artwork, and the GitHub, WhatsApp, Instagram, and Telegram links already present in the portfolio. Do not add an email address, LinkedIn profile, full surname, availability claim, testimonial, metric, or experience number.
+Use Danis on screen and Kadek Daniswara Bala Pradana in the accessible heading and metadata. Keep the "Creative Software Engineer" role, existing profile line, incumbent avatar artwork, and the GitHub, WhatsApp, Instagram, and Telegram links already present in the portfolio. Do not add an email address, LinkedIn profile, availability claim, testimonial, metric, or experience number.
 
 ## Constraints
 
@@ -27,6 +27,6 @@ Mobile-first and safe-area aware, with full keyboard and screen-reader support. 
 
 Tactile Pocket Portfolio. The page feels cut from the existing hand-drawn paper world, using real avatar artwork, graphite ink, local sketch type, and one blueprint-blue accent. The waving avatar enters from the right edge of the first viewport while the wordmark and primary action stay immediately legible. Social destinations read as tactile paper actions rather than generic link-in-bio tiles.
 
-## Unresolved Decisions
+## Sharing
 
-The repository has no confirmed absolute production domain or dedicated `/card` social-preview image. Use the existing portfolio preview asset and relative URLs until those are supplied.
+Use https://www.daniswara.cv/card as the canonical and shared URL. The social preview uses the existing portfolio image at https://www.daniswara.cv/og-image.webp.

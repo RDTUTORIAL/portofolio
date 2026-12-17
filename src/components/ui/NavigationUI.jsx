@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { printArt } from '../../config/texturePreloadList';
+import { useLayoutEffect, useState, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { useScene } from '../../context/SceneContext';
 import { useAudio } from '../../context/AudioManager';
@@ -10,6 +11,52 @@ import SecretsProgressBadge from './SecretsProgressBadge';
 import DraftRoomOverlay from './DraftRoomOverlay';
 import { useSecrets } from '../../context/SecretsContext';
 import '../../styles/NavigationUI.scss';
+
+const tutorials = { gallery: 'gallery_inspect', studio: 'studio_interact', about: 'about_fly', contact: 'contact_choose' };
+const destinations = { gallery: 'web', studio: 'software', about: 'journey', contact: 'contact' };
+
+function SceneDialog({ inspect, room, failed }) {
+    const dialog = useRef();
+    const [slow, setSlow] = useState(false);
+    const visible = inspect || failed || slow;
+
+    useEffect(() => {
+        if (!room || failed || slow) return;
+        const timer = setTimeout(() => setSlow(true), 8000);
+        return () => clearTimeout(timer);
+    }, [room, failed, slow]);
+
+    useLayoutEffect(() => {
+        if (!visible) return;
+        const element = dialog.current;
+        const previous = document.activeElement;
+        element.showModal();
+        return () => {
+            element.close();
+            const target = previous === document.body ? document.querySelector('[aria-label="Toggle menu"]') : previous;
+            target?.focus({ preventScroll: true });
+        };
+    }, [visible]);
+
+    const close = () => {
+        if (inspect) window.dispatchEvent(new Event('closeInspection'));
+        else if (!failed) setSlow(false);
+    };
+
+    if (!visible) return null;
+    return (
+        <dialog ref={dialog} className={inspect ? 'frame-inspection' : 'room-notice'}
+            aria-label={inspect ? 'Inspect illustration' : 'Room loading'}
+            onCancel={event => { event.preventDefault(); close(); }}
+            onClick={event => { if (inspect && event.target === event.currentTarget) close(); }}>
+            {inspect ? <button onClick={close}>Close illustration ×</button> : <>
+                <p>{failed ? 'This room could not load.' : 'This room is still loading.'}</p>
+                <a href={'/?view=text#' + destinations[room]}>Read the {room} section</a>
+                {failed ? <a href="/">Restart in 3D</a> : <button onClick={close}>Keep waiting</button>}
+            </>}
+        </dialog>
+    );
+}
 
 // Room data for the map - positions are percentages on the map image
 // These positions correspond to the visual elements on the map
@@ -24,18 +71,20 @@ const ROOMS = [
 const PIN_START_POSITION = { x: 50.5, y: 97 };
 
 const NavigationUI = () => {
-    const { currentRoom, isInRoom, requestExit, hasEntered, teleportTo, isTeleporting } = useScene();
-    const { isMuted, toggleMute, globalVolume, setGlobalVolume } = useAudio();
-    const { showTutorial, unlockAchievement } = useAchievements();
-    const { isBlueprintUnlocked, isBlueprintActive, toggleBlueprintMode, openDraftRoom } = useSecrets();
+    const {
+        currentRoom, isInRoom, requestExit, hasEntered, teleportTo, isTeleporting,
+        loadingRoom, failedRoom, exitRequested: isExiting, overlayContent, closeOverlay,
+    } = useScene();
+    const { isMuted, globalVolume, setGlobalVolume } = useAudio();
+    const { showTutorial } = useAchievements();
+    const { isBlueprintUnlocked, isBlueprintActive, toggleBlueprintMode, openDraftRoom, isDraftRoomOpen } = useSecrets();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [hoveredRoom, setHoveredRoom] = useState(null);
-    const [isExiting, setIsExiting] = useState(false); // Track when back button is clicked
 
     // Audio controls state
     const [isAudioMenuOpen, setIsAudioMenuOpen] = useState(false);
     const [isAchievementsOpen, setIsAchievementsOpen] = useState(false);
-    const [bgmVol, setBgmVol] = useState(0.3);
+    const [bgmVol, setBgmVol] = useState(getMusicVolume);
     const [isUIHidden, setIsUIHidden] = useState(false);
 
     // Refs for focus management
@@ -55,19 +104,19 @@ const NavigationUI = () => {
         return () => window.removeEventListener('inspectChange', handleInspectChange);
     }, []);
 
-    const paintedMapsRefs = {
-        about: useRef(),
-        gallery: useRef(),
-        contact: useRef(),
-        studio: useRef()
-    };
+    const aboutMapRef = useRef();
+    const galleryMapRef = useRef();
+    const contactMapRef = useRef();
+    const studioMapRef = useRef();
 
     useEffect(() => {
+        // The map layers mount when the entrance animation finishes.
+        if (!hasEntered) return;
         // About (zone: left 10%, top 20%, width 30%, height 35%)
         // -> X: 10% to 40%, Y: 20% to 55%
-        if (paintedMapsRefs.about.current) {
-            gsap.to(paintedMapsRefs.about.current, {
-                clipPath: (hoveredRoom === 'about' || currentRoom === 'about')
+        if (aboutMapRef.current) {
+            gsap.to(aboutMapRef.current, {
+                clipPath: (printArt || hoveredRoom === 'about' || currentRoom === 'about')
                     ? 'polygon(10% 20%, 40% 20%, 40% 55%, 10% 55%)'
                     : 'polygon(10% 20%, 10% 20%, 10% 55%, 10% 55%)',
                 duration: 0.5,
@@ -77,9 +126,9 @@ const NavigationUI = () => {
 
         // Gallery (zone: left 10%, bottom 8%, width 30%, height 35%)
         // -> X: 10% to 40%, Y: 57% to 92% (since bottom=8% means top is 100-8-35=57%)
-        if (paintedMapsRefs.gallery.current) {
-            gsap.to(paintedMapsRefs.gallery.current, {
-                clipPath: (hoveredRoom === 'gallery' || currentRoom === 'gallery')
+        if (galleryMapRef.current) {
+            gsap.to(galleryMapRef.current, {
+                clipPath: (printArt || hoveredRoom === 'gallery' || currentRoom === 'gallery')
                     ? 'polygon(10% 57%, 40% 57%, 40% 92%, 10% 92%)'
                     : 'polygon(10% 57%, 10% 57%, 10% 92%, 10% 92%)',
                 duration: 0.5,
@@ -89,9 +138,9 @@ const NavigationUI = () => {
 
         // Contact (zone: right 5%, top 10%, width 35%, height 25%)
         // -> X: 60% to 95% (since right=5% means left is 100-5-35=60%), Y: 10% to 35%
-        if (paintedMapsRefs.contact.current) {
-            gsap.to(paintedMapsRefs.contact.current, {
-                clipPath: (hoveredRoom === 'contact' || currentRoom === 'contact')
+        if (contactMapRef.current) {
+            gsap.to(contactMapRef.current, {
+                clipPath: (printArt || hoveredRoom === 'contact' || currentRoom === 'contact')
                     ? 'polygon(60% 10%, 95% 10%, 95% 35%, 60% 35%)'
                     : 'polygon(95% 10%, 95% 10%, 95% 35%, 95% 35%)',
                 duration: 0.5,
@@ -101,20 +150,18 @@ const NavigationUI = () => {
 
         // Studio (zone: right 15%, bottom 19%, width 25%, height 40%)
         // -> X: 60% to 85% (since right=15% means left is 100-15-25=60%), Y: 41% to 81% (since bottom=19% means top is 100-19-40=41%)
-        if (paintedMapsRefs.studio.current) {
-            gsap.to(paintedMapsRefs.studio.current, {
-                clipPath: (hoveredRoom === 'studio' || currentRoom === 'studio')
+        if (studioMapRef.current) {
+            gsap.to(studioMapRef.current, {
+                clipPath: (printArt || hoveredRoom === 'studio' || currentRoom === 'studio')
                     ? 'polygon(60% 41%, 85% 41%, 85% 81%, 60% 81%)'
                     : 'polygon(85% 41%, 85% 41%, 85% 81%, 85% 81%)',
                 duration: 0.5,
                 ease: "power2.out"
             });
         }
-    }, [hoveredRoom, currentRoom]);
+    }, [hasEntered, hoveredRoom, currentRoom]);
 
     useEffect(() => {
-        setBgmVol(getMusicVolume());
-
         const handleMusicVolumeChange = (e) => {
             setBgmVol(e.detail);
         };
@@ -137,43 +184,45 @@ const NavigationUI = () => {
         }
     }, [hasEntered, isTeleporting, isInRoom, showTutorial]);
 
-    // Close menu when entering a room or starting teleport
     useEffect(() => {
-        if (isInRoom || isTeleporting) {
-            setIsMenuOpen(false);
-            setIsAudioMenuOpen(false);
-            setIsAchievementsOpen(false);
-            setIsExiting(false);
-        }
-    }, [isInRoom, isTeleporting]);
+        if (!currentRoom || isTeleporting || isExiting) return;
+        const timer = setTimeout(() => showTutorial(tutorials[currentRoom]), 1400);
+        return () => clearTimeout(timer);
+    }, [currentRoom, isTeleporting, isExiting, showTutorial]);
 
-    // Reset exiting state when not in room anymore
-    useEffect(() => {
-        if (!isInRoom) {
-            setIsExiting(false);
-        }
-    }, [isInRoom]);
+    // Clear transient controls once per navigation, while allowing the map in a room.
+    const [previousRoom, setPreviousRoom] = useState(currentRoom);
+    if (previousRoom !== currentRoom) {
+        setPreviousRoom(currentRoom);
+        setIsMenuOpen(false);
+        setIsAudioMenuOpen(false);
+        setIsAchievementsOpen(false);
+    }
 
     // A4: Focus management for map panel — auto-focus, Escape, and focus trap
     useEffect(() => {
         if (isMenuOpen) {
             // Auto-focus on close button when map opens
-            setTimeout(() => mapCloseRef.current?.focus(), 100);
+            const timer = setTimeout(() => mapCloseRef.current?.focus(), 100);
+            return () => clearTimeout(timer);
         }
     }, [isMenuOpen]);
 
-    // Global Escape key handler — closes any open panel
+    // A single Escape closes only the topmost layer.
     useEffect(() => {
-        const handleEscape = (e) => {
-            if (e.key === 'Escape') {
-                if (isMenuOpen) setIsMenuOpen(false);
-                if (isAudioMenuOpen) setIsAudioMenuOpen(false);
-                if (isAchievementsOpen) setIsAchievementsOpen(false);
-            }
+        const handleEscape = (event) => {
+            if (event.key !== 'Escape' || event.repeat || event.defaultPrevented ||
+                isDraftRoomOpen || isUIHidden || loadingRoom || failedRoom) return;
+            if (isMenuOpen) setIsMenuOpen(false);
+            else if (isAudioMenuOpen) setIsAudioMenuOpen(false);
+            else if (isAchievementsOpen) setIsAchievementsOpen(false);
+            else if (overlayContent) closeOverlay();
+            else requestExit();
         };
         window.addEventListener('keydown', handleEscape);
         return () => window.removeEventListener('keydown', handleEscape);
-    }, [isMenuOpen, isAudioMenuOpen, isAchievementsOpen]);
+    }, [isDraftRoomOpen, isUIHidden, loadingRoom, failedRoom, isMenuOpen, isAudioMenuOpen,
+        isAchievementsOpen, overlayContent, closeOverlay, requestExit]);
 
     // Focus trap handler for map panel
     const handleMapKeyDown = (e) => {
@@ -213,14 +262,12 @@ const NavigationUI = () => {
         teleportTo(roomId);
     };
 
-    const handleBackClick = () => {
-        setIsExiting(true); // Immediately start exit animation
-        // Request exit - DoorSection will handle the animation
-        requestExit();
-    };
-
     return (
         <div className="navigation-ui">
+            {(((import.meta.env.MODE === 'entrance' || printArt) && isUIHidden) || loadingRoom || failedRoom) && (
+                <SceneDialog key={failedRoom || loadingRoom || 'inspect'} inspect={isUIHidden}
+                    room={failedRoom || loadingRoom} failed={Boolean(failedRoom)} />
+            )}
             {/* Global Achievement Popup */}
             <AchievementPopup />
 
@@ -228,7 +275,8 @@ const NavigationUI = () => {
             {hasEntered && isInRoom && (
                 <button
                     className={`nav-btn back-btn ${isExiting ? 'exiting' : ''}`}
-                    onClick={handleBackClick}
+                    onClick={requestExit}
+                    disabled={isTeleporting || isExiting}
                     aria-label="Back to corridor"
                 >
                     <svg viewBox="0 0 24 24" className="icon-back">
@@ -246,6 +294,7 @@ const NavigationUI = () => {
                             <button
                                 className={`nav-btn blueprint-btn ${isBlueprintActive ? 'active' : ''}`}
                                 onClick={toggleBlueprintMode}
+                                aria-pressed={isBlueprintActive}
                                 aria-label={isBlueprintActive ? 'Turn off Blueprint Mode' : 'Turn on Blueprint Mode'}
                             >
                                 BP
@@ -253,6 +302,7 @@ const NavigationUI = () => {
                             <button
                                 className="nav-btn draft-room-btn"
                                 onClick={openDraftRoom}
+                                aria-haspopup="dialog"
                                 aria-label="Open The Draft Room"
                             >
                                 DR
@@ -264,6 +314,7 @@ const NavigationUI = () => {
                         <button
                             className={`nav-btn hamburger-btn ${isMenuOpen ? 'open' : ''}`}
                             onClick={() => setIsMenuOpen(!isMenuOpen)}
+                            disabled={isExiting || isTeleporting || Boolean(loadingRoom)}
                             aria-label="Toggle menu"
                             aria-expanded={isMenuOpen}
                         >
@@ -343,6 +394,7 @@ const NavigationUI = () => {
                     <div className="map-content-clipped">
                         <div className="map-header">
                             <h3>MAP</h3>
+                            <a className="map-profile" href="/?view=text#portfolio">Profile &amp; services</a>
                             <button
                                 ref={mapCloseRef}
                                 className="close-btn"
@@ -359,10 +411,10 @@ const NavigationUI = () => {
                             <img src="/images/map.webp" alt="Portfolio Map" className="map-image" />
 
                             {/* Painted Map Overlays */}
-                            <img ref={paintedMapsRefs.about} src="/images/map_about_painted.webp" alt="" className="painted-map-layer" style={{ clipPath: 'polygon(10% 20%, 10% 20%, 10% 55%, 10% 55%)' }} />
-                            <img ref={paintedMapsRefs.gallery} src="/images/map_gallery_painted.webp" alt="" className="painted-map-layer" style={{ clipPath: 'polygon(10% 57%, 10% 57%, 10% 92%, 10% 92%)' }} />
-                            <img ref={paintedMapsRefs.contact} src="/images/map_contact_painted.webp" alt="" className="painted-map-layer" style={{ clipPath: 'polygon(95% 10%, 95% 10%, 95% 35%, 95% 35%)' }} />
-                            <img ref={paintedMapsRefs.studio} src="/images/map_studio_painted.webp" alt="" className="painted-map-layer" style={{ clipPath: 'polygon(85% 41%, 85% 41%, 85% 81%, 85% 81%)' }} />
+                            <img ref={aboutMapRef} src="/images/map_about_painted.webp" alt="" className="painted-map-layer" style={{ clipPath: 'polygon(10% 20%, 10% 20%, 10% 55%, 10% 55%)' }} />
+                            <img ref={galleryMapRef} src="/images/map_gallery_painted.webp" alt="" className="painted-map-layer" style={{ clipPath: 'polygon(10% 57%, 10% 57%, 10% 92%, 10% 92%)' }} />
+                            <img ref={contactMapRef} src="/images/map_contact_painted.webp" alt="" className="painted-map-layer" style={{ clipPath: 'polygon(95% 10%, 95% 10%, 95% 35%, 95% 35%)' }} />
+                            <img ref={studioMapRef} src="/images/map_studio_painted.webp" alt="" className="painted-map-layer" style={{ clipPath: 'polygon(85% 41%, 85% 41%, 85% 81%, 85% 81%)' }} />
 
                             {/* Hover Zones — 4 quadrants covering the map */}
                             <button

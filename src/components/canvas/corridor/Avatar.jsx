@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
@@ -15,7 +15,6 @@ import * as THREE from 'three';
 const Avatar = ({ position = [10, -20, 30] }) => {
     const meshRef = useRef();
     const groupRef = useRef();
-    const [dimensions, setDimensions] = useState({ width: 1.2, height: 2.4 });
     const { camera } = useThree();
 
     // Dodge state
@@ -36,18 +35,10 @@ const Avatar = ({ position = [10, -20, 30] }) => {
     const isReversing = useRef(false);
     const frameTimer = useRef(0);
 
-    // Apply color space and calculate dimensions once
+    const height = 2.3;
+    const width = height * textures[0].image.width / textures[0].image.height;
     useEffect(() => {
         textures.forEach(tex => tex.colorSpace = THREE.SRGBColorSpace);
-
-        if (textures[0] && textures[0].image) {
-            const aspectRatio = textures[0].image.width / textures[0].image.height;
-            const baseHeight = 2.3; // Fixed size
-            setDimensions({
-                width: baseHeight * aspectRatio,
-                height: baseHeight
-            });
-        }
 
         // Set initial texture to avoid white flash, but don't bind it declaratively 
         // to prevent React from overwriting our useFrame mutations
@@ -123,7 +114,7 @@ const Avatar = ({ position = [10, -20, 30] }) => {
     return (
         <group ref={groupRef} position={position}>
             <mesh ref={meshRef}>
-                <planeGeometry args={[dimensions.width, dimensions.height]} />
+                <planeGeometry args={[width, height]} />
                 <meshBasicMaterial color="#ffffff"
                     transparent={true}
                     side={THREE.DoubleSide}

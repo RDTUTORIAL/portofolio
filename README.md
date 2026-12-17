@@ -10,69 +10,77 @@
 
 <br/>
 
-Welcome to the repository for **Danis'** interactive 3D developer portfolio. This project blends spatial WebGL scenes, React, Three.js, and optimized frontend engineering into a personal portfolio experience.
+[Kadek Daniswara Bala Pradana](https://www.daniswara.cv/) is a software developer based in Badung, Bali. His portfolio pairs a hand-drawn 3D corridor with a [contact card](https://www.daniswara.cv/card).
 
-> [!NOTE]
-> Ensure hardware acceleration is enabled in your browser settings to experience the smooth 60 FPS high-tier rendering of this application.
+## Pages and loading
 
-## 🚀 Key Performance Architectures (2026 Standards)
+- The entrance and corridor load first. Opening a room fetches its code and artwork. A first visit can take longer than a return visit.
+- The [text portfolio](https://www.daniswara.cv/?view=text#portfolio) includes the profile and projects. Select **Profile & services** on the map or press Tab and Enter at the entrance to open it. The same content is available without JavaScript or WebGL 2.
+- The contact card works without React or WebGL in the browser. A small script adds native sharing and clipboard support.
+- Vite renders both pages at build time. Edit public profile details in `src/data/profile.js` and project entries in `src/data/galleryProjects.js` and `src/components/canvas/rooms/Studio/contentData.js`. The text portfolio and 3D rooms share those project records.
+- Edit the bilingual summary and six service descriptions in `build/content.js`. The build also publishes a [plain text profile](https://www.daniswara.cv/llms.txt) for sharing with readers and summarization tools. The service examples reference real project IDs.
+- `build/portfolio.jsx` defines metadata and structured data. The two canonical URLs are listed in `public/sitemap.xml`, referenced by `public/robots.txt`.
 
-This application is strictly optimized for cross-device operability, achieving zero lag spikes even on mobile processors through several bespoke architectural implementations:
+## Local development
 
-1. **Invisible Semantic SEO Fallback:** Bypasses WebGL canvas SEO limitations via strategic `sr-only-seo` indexing DOM injections, rendering fully visible semantic trees to native search-engine crawlers without mounting heavy bundles.
-2. **Asynchronous Shader Compilation:** Enforces `gl.compileAsync` during the Preloading phase inside a hidden `RoomWarmup` Suspense boundary. This allows Three.js to pre-compile complex materials asynchronously without blocking the main React update thread.
-3. **Baked Global Tinting & Lighing Extraction:** Replaced real-time WebGL shadow maps and infinite light rays with baked-in global textures (`apply_global_tint.js`), dropping the GPU compute overhead entirely while maintaining visual depth.
-4. **DOM Mutation Bypassing:** Critical animation properties (like SVG preloader states tracking 130+ concurrent HTTP texture requests) write directly to the `ref.current.style`, intentionally bypassing React’s `setState` render cycles to conserve CPU.
-5. **Adaptive Device Tiering:** Auto-detects `navigator.deviceMemory`, hardware concurrency, and viewport sizes to scale WebGL resolutions (`dpr`), antialiasing algorithms, and texture loading strictness on the fly.
+Use a Node.js version supported by Vite 7 and run these commands from the repository root.
 
----
-
-## 🏗️ 3D Scene Architecture
-
-```mermaid
-graph TD;
-    A[App.jsx] --> B[SceneProvider Context];
-    A --> C[canvas];
-    A --> D[2D DOM / SEO / HUD];
-    
-    C --> E[Experience.jsx];
-    E --> F[RoomWarmup Pre-compiler];
-    E --> G[Infinite Corridor Manager];
-    
-    G --> H[Gallery Room];
-    G --> I[Studio Room];
-    G --> J[Contact Room];
-    G --> K[About Room];
-    
-    H -.-> L{useTexture & useGLTF};
-    L -.-> M(GPU Memory);
+```bash
+npm ci
+npm run dev
 ```
 
----
+### Danis dan kucing salah cetak
 
-## 🛠️ Local Development Setup
+`npm run dev` and `npm run build` both use the full-color tour. The explicit `--mode salah-cetak` commands still work. For the previous artwork, run `npm run dev -- --mode sketchbook` or `npm run dev:classic`.
 
-To run this application natively on your local machine:
+Danis waves at the window or above the sign on a narrow screen. Open the doors to see the receipt fold, the cat jump and Danis wave. The greeting starts automatically on each loop through the corridor and repeats the wave while you linger. Scroll or swipe to approach faster, or back up before takeoff to unfold the receipt. Lower graphics settings keep the four-frame animation, the banking plane and the moving clouds. They limit extra scenery and floating code symbols. With reduced motion enabled, Danis and the paper cats hold a single pose, the plane stays level and the clouds stop drifting. Scrolling still moves you through the story.
 
-1. **Clone the repository:**
-   ```bash
-   git clone <your-repository-url>
-   cd portfolio-danis
-   ```
+Danis and the cat each use eight complete drawings in the corridor. Each room loads its own four-frame cat animation when you visit. In Studio, the cat and robot ride clouds beside the scrolling screens. Select `danis.log` on the robot’s cloud for the hidden terminal. In About, the cat rides the paper plane facing the direction of travel. The five optional 3D props include a mail boat that sets sail after confirmed delivery. Artwork lives in `src/components/canvas/art/salah-cetak/` and `src/components/canvas/corridor/salah-cetak/`. The texture preloader shares the artwork selection with the scene. The original projects, secrets, navigation and text portfolio remain available.
 
-2. **Install dependencies:**
-   Make sure you are on Node.js v20+.
-   ```bash
-   npm install
-   ```
+Discover five of the seven secrets to unlock **BP** (Blueprint Mode) and **DR** (The Draft Room). The browser saves unique discoveries locally. Toggle Blueprint Mode from BP or inside the archive. Press Escape to close the archive. Reloading keeps the discoveries and starts in color.
 
-3. **Start the local Dev Server:**
-   ```bash
-   npm run dev
-   ```
+### Badung, di Balik Layar
 
-> [!IMPORTANT]
-> Since this project heavily utilizes `vite-plugin-compression` and hundreds of high-res textures, your initial local load might take a few seconds as the dev-server buffers asset delivery. For performance testing, always run `npm run build && npm run preview`.
+`npm run dev -- --mode badung` opens the separate experiment with interactive 3D miniatures. Drag a model, or focus it and use the arrow keys. Home resets the viewing angle. Select the blue plus or the main action, then choose **Lihat cara kerja** to open the base. Switch projects with the arrows at the bottom. **Karya**, **Layanan**, **Tentang** and **Kontak** remain available throughout. Escape closes a panel.
+
+Build and preview the candidate in a separate directory with these commands.
+
+```bash
+preview_dir=$(mktemp -d)
+npm run build:badung -- --outDir "$preview_dir"
+npm run preview -- --outDir "$preview_dir"
+```
+
+The three demonstrations run locally and use fictional transactions. Mock Web3Forms when testing the contact form. The [local review](docs/portfolio-v2/badung-review.md) covers browser checks and outstanding device testing.
+
+### Portfolio 2.0 preview
+
+Run `npm run dev -- --mode entrance` for the opt-in 3D tour. Hover over the window or tap it to wave. In the corridor, select a sketch and press Escape or use the close button to return. The Gallery links three featured cards to their case studies. The Studio desk links to AI and IoT services, and About illustrates the milestones in `src/data/profile.js`.
+
+For an isolated build, choose a fresh output directory outside the repository.
+
+```bash
+preview_dir=$(mktemp -d)
+npm run build -- --mode entrance --outDir "$preview_dir"
+npm run preview -- --outDir "$preview_dir"
+```
+
+The `entrance` preview uses the older door illustrations and loads moving decorations according to graphics quality and motion preferences. If a room is slow or unavailable, the visitor can open its text section instead.
+
+Contact uses the existing Web3Forms destination in both modes. Use a mock for browser tests. Successful delivery requires both an HTTP success status and a JSON boolean `success` equal to `true`. In the preview, the bottle floats away only after confirmation and when motion is enabled.
+
+Mahaputra Sejahtera and Data Management share a neutral cover illustration. Keep operational screenshots and employee data out of `public/`.
+
+## Validation
+
+```bash
+npm run lint
+npm test
+npm run preview
+```
+
+`npm test` builds the site and checks the generated HTML, canonical links, structured data, project assets, sitemap, routing and contact handling. Use the preview build for browser checks and performance comparisons.
 
 ## 🤝 Contributing & Feedback
 

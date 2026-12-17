@@ -1,30 +1,8 @@
-import { useEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { SECRET_CONTENT, SECRET_UNLOCK_TARGET } from '../../data/secretContent';
 import { useSecrets } from '../../context/SecretsContext';
 import '../../styles/DraftRoomOverlay.scss';
-
-const draftCards = [
-    {
-        title: 'Grade 6 Spark',
-        tag: 'Origin',
-        body: 'Coding started in grade 6, long before the work looked polished. That early curiosity became the base for more than seven years of informal software practice.'
-    },
-    {
-        title: 'Private Experiments',
-        tag: 'Drafts',
-        body: 'Personal builds, private experiments, freelance attempts, and early brand work shaped the way Danis solves problems, even when the projects never became public.'
-    },
-    {
-        title: 'Competition Pressure',
-        tag: 'LKS & AI',
-        body: 'LKS Web Technologies and government KA/AI competitions turned practice into pressure-tested execution at city and Bali province level.'
-    },
-    {
-        title: 'Production Habits',
-        tag: 'SMK Work',
-        body: 'During SMK, client websites, company apps, academic systems, and nominated final-assignment projects made the work feel real and responsible.'
-    }
-];
+import { draftCards } from '../../data/drafts';
 
 const DraftRoomOverlay = () => {
     const {
@@ -38,24 +16,19 @@ const DraftRoomOverlay = () => {
         toggleBlueprintMode,
     } = useSecrets();
 
-    useEffect(() => {
-        if (!isDraftRoomOpen) return undefined;
-
-        const onKeyDown = (event) => {
-            if (event.key === 'Escape') closeDraftRoom();
-        };
-
-        const previousOverflow = document.body.style.overflow;
-        const previousOverscrollBehavior = document.body.style.overscrollBehavior;
-        document.body.style.overflow = 'hidden';
-        document.body.style.overscrollBehavior = 'none';
-        window.addEventListener('keydown', onKeyDown);
+    const dialog = useRef();
+    useLayoutEffect(() => {
+        if (!isDraftRoomOpen) return;
+        const element = dialog.current;
+        const trigger = document.activeElement;
+        element.showModal();
         return () => {
-            document.body.style.overflow = previousOverflow;
-            document.body.style.overscrollBehavior = previousOverscrollBehavior;
-            window.removeEventListener('keydown', onKeyDown);
+            element.close();
+            const target = trigger?.isConnected && trigger !== document.body
+                ? trigger : document.querySelector('.draft-room-btn');
+            target?.focus({ preventScroll: true });
         };
-    }, [isDraftRoomOpen, closeDraftRoom]);
+    }, [isDraftRoomOpen]);
 
     if (!isDraftRoomOpen) return null;
 
@@ -68,10 +41,11 @@ const DraftRoomOverlay = () => {
     };
 
     return (
-        <div
+        <dialog
+            ref={dialog}
             className="draft-room-overlay"
-            role="dialog"
-            aria-modal="true"
+            onCancel={event => { event.preventDefault(); closeDraftRoom(); }}
+            onClick={event => { if (event.target === event.currentTarget) closeDraftRoom(); }}
             aria-label="The Draft Room"
             onWheelCapture={stopSceneInput}
             onTouchStartCapture={stopSceneInput}
@@ -79,8 +53,6 @@ const DraftRoomOverlay = () => {
             onPointerDownCapture={stopSceneInput}
             onPointerMoveCapture={stopSceneInput}
         >
-            <button className="draft-room-backdrop" type="button" aria-label="Close The Draft Room" onClick={closeDraftRoom} />
-
             <section className="draft-room-panel">
                 <div className="draft-room-header">
                     <div>
@@ -142,7 +114,7 @@ const DraftRoomOverlay = () => {
                     </div>
                 </div>
             </section>
-        </div>
+        </dialog>
     );
 };
 

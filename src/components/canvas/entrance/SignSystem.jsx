@@ -1,21 +1,25 @@
-import { useRef, useMemo } from 'react';
+import { tint } from '../art/printColors';
+import { useRef, useState } from 'react';
 import { useTexture } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { usePerformance } from '../../../context/PerformanceContext';
+import { entranceArt } from '../../../config/sceneArt';
 
 const SignSystem = (props) => {
     const groupRef = useRef();
-    const signTexture = useTexture('/textures/entrance/sign.webp');
+    const { reducedMotion } = usePerformance();
+    const signTexture = useTexture(entranceArt.sign);
     const mountTexture = useTexture('/textures/entrance/belka.webp');
 
     // Physics parameters
-    const timeOffset = useMemo(() => Math.random() * 100, []);
+    const [timeOffset] = useState(() => Math.random() * 100);
 
     useFrame((state) => {
         if (groupRef.current) {
             // Simple wind sway (idle animation only)
             const time = state.clock.elapsedTime + timeOffset;
-            const windSway = Math.sin(time * 2) * 0.05; // Gentle constant sway
+            const windSway = reducedMotion ? 0 : Math.sin(time * 2) * 0.05; // Gentle constant sway
 
             groupRef.current.rotation.x = windSway;
             groupRef.current.rotation.y = 0;
@@ -29,7 +33,7 @@ const SignSystem = (props) => {
             {/* No rotation needed as the texture is already horizontal */}
             <mesh position={[-0.05, 2.05, 0.65]}>
                 <planeGeometry args={[2.7, 0.4]} />
-                <meshBasicMaterial color="#e0e0e0" map={mountTexture} transparent={true} side={THREE.DoubleSide} />
+                <meshBasicMaterial color={tint('#bd7547')} map={mountTexture} transparent={true} side={THREE.DoubleSide} />
             </mesh>
 
             {/* 2. THE SIGN (SignGroup) */}
@@ -45,7 +49,7 @@ const SignSystem = (props) => {
                 >
                     {/* Width 2.6 (Narrower), Height 1 */}
                     <planeGeometry args={[2, 1]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#ffe4a2')}
                         map={signTexture}
                         transparent={true}
                         side={THREE.DoubleSide}

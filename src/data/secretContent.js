@@ -54,3 +54,8 @@ export const SECRET_CONTENT = {
     line: 'SMK turned exploration into delivery: client sites, real systems, brand work, and production-level responsibility.',
   },
 };
+
+export function validDiscoveries(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(id => typeof id === 'string' && Object.hasOwn(SECRET_CONTENT, id)))];
+}

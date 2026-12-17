@@ -1,30 +1,35 @@
-import { useMemo, memo, Suspense, useEffect } from 'react';
-import { Text } from '@react-three/drei';
+import { useScene } from '../../../context/SceneContext';
+import { corridorFloor } from '../../../config/sceneArt';
+import { Component, lazy, useMemo, memo, Suspense } from 'react';
 import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 
-// Eagerly import room components - textures are preloaded during the preloader phase
-import GalleryRoom from '../rooms/Gallery/GalleryRoom';
-import StudioRoom from '../rooms/Studio/StudioRoom';
-import AboutRoom from '../rooms/About/AboutRoom';
-import ContactRoom from '../rooms/Contact/ContactRoom';
-
-// Room configurations
-const ROOM_CONFIG = {
-    corridorWidth: 2.2,   // Wider "vestibule" feeling
-    corridorHeight: 2.4,  // frameHeight - 0.1
-    corridorDepth: 2,     // Shorter - quick transition
-    roomWidth: 30,
-    roomHeight: 20,
-    roomDepth: 25
+const rooms = {
+    gallery: lazy(() => import('../rooms/Gallery/GalleryRoom')),
+    studio: lazy(() => import('../rooms/Studio/StudioRoom')),
+    about: lazy(() => import('../rooms/About/AboutRoom')),
+    contact: lazy(() => import('../rooms/Contact/ContactRoom')),
 };
 
-const SUBTITLES = {
-    'THE GALLERY': 'Explore my creative projects',
-    'THE STUDIO': 'Watch behind the scenes',
-    'DEV DIARY': 'My development journey',
-    "LET'S CONNECT": 'Get in touch with me'
-};
+class RoomBoundary extends Component {
+    state = { failed: false };
+
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    componentDidCatch() {
+        this.props.onFailure(this.props.roomId);
+    }
+
+    render() {
+        return this.state.failed ? null : this.props.children;
+    }
+}
+
+const corridorWidth = 2.2;
+const corridorHeight = 2.4;
+const corridorDepth = 2;
 
 // Naturalny kafelek listwy: 1582x94px przy wysokości 0.15 → ~2.524 units szerokości
 const NATURAL_TILE_W = (1582 / 94) * 0.15;
@@ -35,13 +40,13 @@ const NATURAL_TILE_W = (1582 / 94) * 0.15;
  * Memoized room geometry to prevent re-renders and improve performance.
  * Contains corridor + giant room at the end.
  */
-const RoomInterior = memo(({ label, showRoom, onReady, isExiting }) => {
-    const { corridorWidth, corridorHeight, corridorDepth, roomWidth, roomHeight, roomDepth } = ROOM_CONFIG;
+const RoomInterior = memo(({ roomId, showRoom, onReady, isExiting }) => {
+    const Room = rooms[roomId];
+    const { setFailedRoom } = useScene();
     const halfDepth = corridorDepth / 2;
-    const roomZ = -corridorDepth - roomDepth / 2;
 
     // Load corridor textures
-    const floorTexSrc = useTexture('/textures/corridor/kawalekpodlogi.webp');
+    const floorTexSrc = useTexture(corridorFloor);
     const wallTexSrc = useTexture('/textures/corridor/wall_texture.webp');
     const ceilingTexSrc = useTexture('/textures/corridor/ceiling_texture.webp');
     const bbTexSrc = useTexture('/textures/corridor/texturadoprogow.webp');
@@ -101,11 +106,6 @@ const RoomInterior = memo(({ label, showRoom, onReady, isExiting }) => {
 
                 side: THREE.DoubleSide
             }),
-            // Room materials (keep flat for rooms that have their own content)
-            roomFloor: new THREE.MeshBasicMaterial({ color: '#e5e5e5', side: THREE.DoubleSide }),
-            roomCeiling: new THREE.MeshBasicMaterial({ color: '#fafafa', side: THREE.DoubleSide }),
-            roomWall: new THREE.MeshBasicMaterial({ color: '#f0f0f0', side: THREE.DoubleSide }),
-            roomBackWall: new THREE.MeshBasicMaterial({ color: '#f5f5f5', side: THREE.DoubleSide }),
         };
     }, [floorTexSrc, wallTexSrc, ceilingTexSrc, bbTexSrc]);
 
@@ -115,19 +115,7 @@ const RoomInterior = memo(({ label, showRoom, onReady, isExiting }) => {
         corridorFloorCeiling: new THREE.PlaneGeometry(corridorWidth, corridorDepth),
         corridorBaseboard: new THREE.PlaneGeometry(corridorDepth, 0.15),
         threshold: new THREE.PlaneGeometry(corridorWidth, 0.15),
-        roomFloorCeiling: new THREE.PlaneGeometry(roomWidth, roomDepth),
-        roomSideWall: new THREE.PlaneGeometry(roomDepth, roomHeight),
-        roomBackWall: new THREE.PlaneGeometry(roomWidth, roomHeight)
     }), []);
-
-    const isGallery = label === 'THE GALLERY';
-
-    // Trigger onReady for generic rooms (which don't have their own component to do it)
-    useEffect(() => {
-        if (showRoom && !['THE GALLERY', 'THE STUDIO', 'THE ABOUT', "LET'S CONNECT"].includes(label)) {
-            onReady?.();
-        }
-    }, [showRoom, label, onReady]);
 
     return (
         <group position={[0, -0.149, 0]}>
@@ -188,117 +176,13 @@ const RoomInterior = memo(({ label, showRoom, onReady, isExiting }) => {
                 material={materials.threshold}
             />
 
-            {/* === ROOM CONTENT === */}
             {showRoom && (
-                <group>
-                    {isGallery ? (
-                        // === NEW GALLERY ROOM ===
-                        // Positioned at the end of the corridor
-                        <group position={[0, -0.5, -corridorDepth]}>
-                            <Suspense fallback={null}>
-                                <GalleryRoom showRoom={showRoom} onReady={onReady} isExiting={isExiting} />
-                            </Suspense>
-                        </group>
-                    ) : label === 'THE STUDIO' ? (
-                        // === NEW STUDIO ROOM ===
-                        <group position={[0, -0.5, -corridorDepth]}>
-                            <Suspense fallback={null}>
-                                <StudioRoom showRoom={showRoom} onReady={onReady} isExiting={isExiting} />
-                            </Suspense>
-                        </group>
-                    ) : label === 'THE ABOUT' ? (
-                        // === NEW ABOUT ROOM ===
-                        <group position={[0, -0.5, -corridorDepth]}>
-                            <Suspense fallback={null}>
-                                <AboutRoom showRoom={showRoom} onReady={onReady} isExiting={isExiting} />
-                            </Suspense>
-                        </group>
-                    ) : label === "LET'S CONNECT" ? (
-                        // === NEW CONTACT ROOM ===
-                        <group position={[0, -0.5, -corridorDepth]}>
-                            <Suspense fallback={null}>
-                                <ContactRoom showRoom={showRoom} onReady={onReady} isExiting={isExiting} />
-                            </Suspense>
-                        </group>
-                    ) : (
-                        // === DEFAULT GENERIC ROOM (For other sections) ===
-                        <group position={[0, roomHeight / 2 - corridorHeight / 2, roomZ]}>
-                            {/* Floor */}
-                            <mesh
-                                position={[0, -roomHeight / 2, 0]}
-                                rotation={[-Math.PI / 2, 0, 0]}
-                                geometry={geometries.roomFloorCeiling}
-                                material={materials.roomFloor}
-                            />
-
-                            {/* Floor grid */}
-                            <gridHelper
-                                args={[Math.min(roomWidth, roomDepth), 20, '#cccccc', '#dddddd']}
-                                position={[0, -roomHeight / 2 + 0.01, 0]}
-                            />
-
-                            {/* Ceiling */}
-                            <mesh
-                                position={[0, roomHeight / 2, 0]}
-                                rotation={[Math.PI / 2, 0, 0]}
-                                geometry={geometries.roomFloorCeiling}
-                                material={materials.roomCeiling}
-                            />
-
-                            {/* Back wall */}
-                            <mesh
-                                position={[0, 0, -roomDepth / 2]}
-                                geometry={geometries.roomBackWall}
-                                material={materials.roomBackWall}
-                            />
-
-                            {/* Left wall */}
-                            <mesh
-                                position={[-roomWidth / 2, 0, 0]}
-                                rotation={[0, Math.PI / 2, 0]}
-                                geometry={geometries.roomSideWall}
-                                material={materials.roomWall}
-                            />
-
-                            {/* Right wall */}
-                            <mesh
-                                position={[roomWidth / 2, 0, 0]}
-                                rotation={[0, -Math.PI / 2, 0]}
-                                geometry={geometries.roomSideWall}
-                                material={materials.roomWall}
-                            />
-
-                            {/* Title */}
-                            <Text
-                                position={[0, 2, -roomDepth / 2 + 2]}
-                                fontSize={4}
-                                color="#1a1a1a"
-                                anchorX="center"
-                                anchorY="middle"
-                                maxWidth={roomWidth * 0.8}
-                                textAlign="center"
-                            >
-                                {label}
-                            </Text>
-
-                            {/* Subtitle */}
-                            <Text
-                                position={[0, -1, -roomDepth / 2 + 2]}
-                                fontSize={0.8}
-                                color="#666666"
-                                anchorX="center"
-                                anchorY="middle"
-                                maxWidth={roomWidth * 0.7}
-                                textAlign="center"
-                            >
-                                {SUBTITLES[label] || ''}
-                            </Text>
-
-                            {/* Lighting - WYLACZONE */}
-                            {/* <pointLight position={[0, roomHeight / 2 - 2, 0]} intensity={1} distance={40} color="#ffffff" /> */}
-                            {/* <pointLight position={[0, 0, -roomDepth / 4]} intensity={0.5} distance={30} color="#fffaf0" /> */}
-                        </group>
-                    )}
+                <group position={[0, -0.5, -corridorDepth]}>
+                    <RoomBoundary roomId={roomId} onFailure={setFailedRoom}>
+                        <Suspense fallback={null}>
+                            <Room showRoom={showRoom} onReady={onReady} isExiting={isExiting} />
+                        </Suspense>
+                    </RoomBoundary>
                 </group>
             )}
         </group>

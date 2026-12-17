@@ -1,6 +1,6 @@
+import { printArt } from '../../../config/texturePreloadList';
 import { useMemo, memo } from 'react';
 import { Text } from '@react-three/drei';
-import * as THREE from 'three';
 
 import CorridorWalls from './CorridorWalls';
 import DoorSection from './DoorSection';
@@ -31,7 +31,6 @@ const WALL_ANGLE = Math.atan2(WALL_X_OUTER - WALL_X_INNER, DOOR_Z_SPAN);
 
 const CorridorSegment = ({
     segmentIndex = 0,
-    onDoorEnter,
     hideSegmentDoors = false, // Hide only SegmentDoors while keeping content preloaded
     zClip = 100000, // Clipping plane (render everything with Z < zClip)
     setCameraOverride // Function to take over camera control
@@ -50,8 +49,6 @@ const CorridorSegment = ({
                 relativeZ: -18,
                 side: 'left',
                 label: 'THE GALLERY',
-                icon: '◈',
-                color: '#f5efe6'
             },
             {
                 id: `studio-${segmentIndex}`,
@@ -59,8 +56,6 @@ const CorridorSegment = ({
                 relativeZ: -32,
                 side: 'right',
                 label: 'THE STUDIO',
-                icon: '▶',
-                color: '#e6f5ef'
             },
             {
                 id: `about-${segmentIndex}`,
@@ -68,8 +63,6 @@ const CorridorSegment = ({
                 relativeZ: -48,
                 side: 'left',
                 label: 'THE ABOUT',
-                icon: '★',
-                color: '#efe6f5',
                 enterDistance: 25 // Enter deep into the room (clouds are far back)
             },
             {
@@ -78,8 +71,6 @@ const CorridorSegment = ({
                 relativeZ: -62,
                 side: 'right',
                 label: "LET'S CONNECT",
-                icon: '✉',
-                color: '#f5e6e6'
             },
         ];
 
@@ -116,28 +107,16 @@ const CorridorSegment = ({
                 zClip={zClip}
             />
 
-            {/* === WELCOME AREA (Start of segment) - MOVED CLOSER === */}
-            <group position={[0, 0, zOffset - 2]}>
-                {/* Hero text - centered (letters adjusted internally) */}
-                <HeroText position={[0, -0.1, -0.5]} />
-
-                {/* Avatar - center */}
-                <Avatar position={[0, -0.61, -0.3]} />
-
-
-                {/* Doodles around avatar */}
-                <Doodles />
-
-                {/* Segment number (debug - can remove later) */}
-                <Text
-                    position={[1.7, 1.4, 0.3]}
-                    fontSize={0.12}
-                    color="#ccc"
-                    anchorX="center"
-                >
-                    #{segmentIndex}
-                </Text>
-            </group>
+            {!printArt && (
+                <group position={[0, 0, zOffset - 2]}>
+                    <HeroText position={[0, -0.1, -0.5]} />
+                    <Avatar position={[0, -0.61, -0.3]} />
+                    <Doodles />
+                    <Text position={[1.7, 1.4, 0.3]} font="/fonts/inter.woff" fontSize={0.12} color="#ccc" anchorX="center">
+                        #{segmentIndex}
+                    </Text>
+                </group>
+            )}
 
             {/* === DOOR SECTIONS (wall + door + label as one unit) === */}
             {/* Hidden during entrance animation for segment -1 */}
@@ -152,10 +131,7 @@ const CorridorSegment = ({
                     side={door.side}
                     label={door.label}
                     roomId={door.roomId}
-                    icon={door.icon}
-                    color={door.color}
                     enterDistance={door.enterDistance}
-                    onEnter={() => onDoorEnter?.(door.roomId)}
                     setCameraOverride={setCameraOverride}
                     segmentIndex={segmentIndex}
                 />
@@ -165,6 +141,7 @@ const CorridorSegment = ({
             {/* pointLight removed for optimization as it didn't affect visuals significantly */}
 
             <CorridorDecorations
+                segmentIndex={segmentIndex}
                 segmentLength={SEGMENT_LENGTH}
                 zOffset={zOffset}
                 corridorWidth={WALL_X_OUTER * 2}

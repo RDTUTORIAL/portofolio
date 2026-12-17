@@ -1,11 +1,13 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useState } from 'react';
+import { preload } from 'react-dom';
+import { useThree } from '@react-three/fiber';
 
+import TextureWarmup from './TextureWarmup';
+import { printArt } from '../../config/texturePreloadList';
 import InfiniteCorridorManager from './corridor/InfiniteCorridorManager';
 import EntranceDoors from './entrance/EntranceDoors';
 import EmptyCorridor from './entrance/EmptyCorridor';
 import TeleportRoom from './corridor/TeleportRoom';
-import RoomWarmup from './corridor/RoomWarmup';
 import useInfiniteCamera from '../../hooks/useInfiniteCamera';
 import SignSystem from './entrance/SignSystem';
 import { useScene } from '../../context/SceneContext';
@@ -15,7 +17,7 @@ import { useSecrets } from '../../context/SecretsContext';
 // - Segment -1's SegmentDoors are at Z=15
 // - Entrance doors at Z=22 (in front of segment doors)
 // - Danis hero/avatar at Z≈5.5
-// - Camera starts at Z=28, ends at Z=8 (in front of avatar)
+// - Camera starts at Z=28, ends at Z=11 (in front of avatar)
 const ENTRANCE_DOORS_Z = 22;
 
 /**
@@ -26,14 +28,27 @@ const ENTRANCE_DOORS_Z = 22;
  * 2. Click doors -> they open + camera flies through
  * 3. Behind doors: infinite corridor with Danis
  */
-const Experience = ({ isLoaded, onSceneReady, performanceTier }) => {
+const Experience = ({ onSceneReady, entranceReady }) => {
     // Use SceneContext for room state
-    const { hasEntered, markEntered, enterRoom, isTeleporting, isInRoom, pendingDoorClick } = useScene();
+    const { hasEntered, markEntered, isTeleporting, isInRoom, loadingRoom, teleportTarget } = useScene();
+
+    // Use the map close or camera alignment time, without loading Studio at the gate.
+    const wantsStudio = loadingRoom === 'studio' || teleportTarget === 'studio';
+    useEffect(() => {
+        if (!printArt || !wantsStudio) return;
+        const { keyboardCloud, robotCloud, cat, smallRobot } = printArt.rooms.studio;
+        for (const url of [keyboardCloud, robotCloud, cat, smallRobot]) {
+            preload(url, { as: 'image', crossOrigin: 'anonymous' });
+        }
+        import('./rooms/Studio/StudioRoom').catch(() => {
+            // RoomBoundary handles a failed import when the actual door opens.
+        });
+    }, [wantsStudio]);
 
     // Disable camera scroll when any overlay that steals scroll is open
     const { isDraftRoomOpen } = useSecrets();
 
-    const { camera } = useThree();
+    const { camera, gl, scene } = useThree();
 
     // Camera control - both scroll and parallax only work after entering
     // Disable during teleporting to prevent scroll interference
@@ -46,45 +61,23 @@ const Experience = ({ isLoaded, onSceneReady, performanceTier }) => {
         parallaxEnabled: hasEntered && !isTeleporting && !isInRoom && !isDraftRoomOpen
     });
 
-    // NOTE: Camera override is now managed directly by DoorSection.jsx
-    // We removed the useEffect that was calling setCameraOverride here because
-    // it conflicted with DoorSection's direct control and caused camera jumps.
-    // The scrollEnabled/parallaxEnabled props already handle disabling scroll when in room.
+    const [prepared, setPrepared] = useState(!printArt);
+    const [opening, setOpening] = useState(false);
 
+    useEffect(() => {
+        if (!prepared) return;
+        // Compile the corridor while the entrance is visible. The closed doors
+        // occlude it, so its geometry can stay out of the idle render loop.
+        if (printArt) gl.compileAsync(scene, camera).catch(() => {
+            // The renderer can still compile on first use.
+        });
+        onSceneReady();
+    }, [onSceneReady, prepared, gl, scene, camera]);
 
-    // Handle entrance complete
-    const handleEntranceComplete = useCallback(() => {
-        markEntered();
-    }, [markEntered]);
-
-    // Handle door enter from inside corridor
-    const handleDoorEnter = useCallback((doorId) => {
-        enterRoom(doorId);
-        // console.log('Entering:', doorId);
-    }, [enterRoom]);
-
-    // Optimization: Low tier has simpler lighting
-    const isLowTier = performanceTier === 'LOW';
+    if (!prepared) return <TextureWarmup onReady={() => setPrepared(true)} />;
 
     return (
         <>
-            {/* === ROOM WARM-UP (pre-renders all rooms off-screen during preloader) === */}
-            {/* RoomWarmup mounts all 4 rooms 500 units below, compiles shaders via gl.compile(), 
-                then self-destructs and signals onSceneReady. This ensures both corridor segments
-                AND room shaders are pre-compiled before the user starts interacting. */}
-            <RoomWarmup onWarmupComplete={onSceneReady} isLowTier={isLowTier} />
-
-            {/* === GLOBAL LIGHTING === */}
-            {/* <ambientLight intensity={isLowTier ? 2.5 : 2.2} /> */}
-            {/* <directionalLight
-                position={[5, 10, 5]}
-                intensity={0.8}
-                color="#acacac"
-                castShadow={!isLowTier}
-                shadow-mapSize={[1024, 1024]}
-            /> */}
-            {/* <directionalLight position={[-5, 8, -10]} intensity={0.4} color="#ffffff" /> */}
-
             {/* === EMPTY CORRIDOR (provides context during entrance) === */}
             {!hasEntered && (
                 <EmptyCorridor camera={camera} />
@@ -94,7 +87,10 @@ const Experience = ({ isLoaded, onSceneReady, performanceTier }) => {
             {!hasEntered && (
                 <EntranceDoors
                     position={[0, 0, ENTRANCE_DOORS_Z]}
-                    onComplete={handleEntranceComplete}
+                    isOpen={opening}
+                    onOpening={() => setOpening(true)}
+                    onComplete={markEntered}
+                    ready={entranceReady}
                 />
             )}
 
@@ -104,12 +100,13 @@ const Experience = ({ isLoaded, onSceneReady, performanceTier }) => {
             )}
 
             {/* === INFINITE CORRIDOR (segment -1 SegmentDoors hidden during entrance) === */}
-            <InfiniteCorridorManager
-                onDoorEnter={handleDoorEnter}
-                hideDoorsForSegments={hasEntered ? [] : [-1]} // Hide segment -1's doors until entered
-                clipSegmentNeg1={!hasEntered} // Clip segment -1 visualization until entered
-                setCameraOverride={setCameraOverride}
-            />
+            <group visible={!printArt || opening || hasEntered}>
+                <InfiniteCorridorManager
+                    hideDoorsForSegments={hasEntered ? [] : [-1]}
+                    clipSegmentNeg1={!hasEntered}
+                    setCameraOverride={setCameraOverride}
+                />
+            </group>
 
             {/* === TELEPORT ROOM (renders room directly during teleportation) === */}
             <TeleportRoom />

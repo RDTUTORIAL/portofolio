@@ -1,4 +1,7 @@
-import { useMemo, useRef } from 'react';
+import { tint, wallFinish } from '../art/printColors';
+import { repeatTexture } from '../textures';
+import { corridorFloor } from '../../../config/sceneArt';
+import { useMemo, useRef, useCallback } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
@@ -54,6 +57,7 @@ const DoorWallSegment = ({ position, baseRotationY, width, corridorHeight, wallT
     // Clone texture for independent repeat
     const segTexture = useMemo(() => {
         const tex = wallTexture.clone();
+        repeatTexture(tex);
         tex.needsUpdate = true;
         tex.repeat.set(width / 2, corridorHeight / 2);
         return tex;
@@ -62,7 +66,7 @@ const DoorWallSegment = ({ position, baseRotationY, width, corridorHeight, wallT
     return (
         <mesh ref={meshRef} position={position}>
             <planeGeometry args={[width, corridorHeight]} />
-            <meshBasicMaterial color="#e0e0e0" map={segTexture} roughness={1} metalness={0} />
+            <meshBasicMaterial {...wallFinish} map={segTexture} roughness={1} metalness={0} />
         </mesh>
     );
 };
@@ -82,32 +86,22 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
     // USTAWIENIA PODŁOGI (FLOOR SETTINGS)
     // =============================================
     // Tekstura kawałka podłogi - ręcznie rysowane deski
-    const floorTexture = useTexture('/textures/corridor/kawalekpodlogi.webp');
-    floorTexture.wrapS = floorTexture.wrapT = THREE.ClampToEdgeWrapping;
+    const floorTexture = useTexture(corridorFloor);
 
     // Tekstura listwy przypodłogowej (baseboards)
     // Wymiary obrazka: 1582 x 94 px → aspect ratio 16.83:1
     const baseboardTexture = useTexture('/textures/corridor/texturadoprogow.webp');
-    baseboardTexture.wrapS = baseboardTexture.wrapT = THREE.RepeatWrapping;
-    baseboardTexture.colorSpace = THREE.SRGBColorSpace;
 
     // Load wall texture
-    const wallTexture = useTexture('/textures/corridor/wall_texture.webp');
-    wallTexture.wrapS = wallTexture.wrapT = THREE.RepeatWrapping;
+    const wallTexture = useTexture('/textures/corridor/wall_texture.webp', repeatTexture);
 
     // Load ceiling texture
-    const ceilingTexture = useTexture('/textures/corridor/ceiling_texture.webp');
-    ceilingTexture.wrapS = ceilingTexture.wrapT = THREE.RepeatWrapping;
+    const ceilingTexture = useTexture('/textures/corridor/ceiling_texture.webp', repeatTexture);
 
     // Calculate effective geometry based on clipping
     // We only render from Math.min(zStart, zClip) down to (zStart - length)
     const effectiveStart = Math.min(zStart, zClip);
     const effectiveLength = effectiveStart - (zStart - length);
-    const zCenter = effectiveStart - effectiveLength / 2;
-
-    // If fully clipped, render nothing
-    if (effectiveLength <= 0) return null;
-
     // =============================================
     // REGULACJA PRZYCIĘCIA LISTWY PRZY DRZWIACH
     // =============================================
@@ -117,7 +111,7 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
     const BASEBOARD_DOOR_MARGIN = 0.5;
 
     // Helper to generate wall segments for a side ('left' or 'right')
-    const generateWallSegments = (side) => {
+    const generateWallSegments = useCallback((side) => {
         const segments = [];
         const isLeft = side === 'left';
         const baseX = isLeft ? -WALL_X_OUTER : WALL_X_OUTER;
@@ -177,10 +171,6 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
             const dx = innerX - baseX;
             const dz = doorEndZ - doorStartZ; // Negative (-4)
             const dist = Math.sqrt(dx * dx + dz * dz);
-            const angle = Math.atan2(dx, dz); // Angle relative to Z axis?
-            // atan2(dx, dz). Left: dx = 1.8, dz = -4. Angle ~ 155 deg.
-            // Standard wall normal is 90 deg.
-            // We want rotation around Y.
             // Center of segment:
             const midX = (baseX + innerX) / 2;
             const midZ = (doorStartZ + doorEndZ) / 2;
@@ -257,10 +247,12 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
         }
 
         return segments;
-    };
+    }, [doorPositions, effectiveStart, effectiveLength, zStart]);
 
-    const leftSegments = useMemo(() => generateWallSegments('left'), [effectiveStart, effectiveLength, doorPositions]);
-    const rightSegments = useMemo(() => generateWallSegments('right'), [effectiveStart, effectiveLength, doorPositions]);
+    const leftSegments = useMemo(() => generateWallSegments('left'), [generateWallSegments]);
+    const rightSegments = useMemo(() => generateWallSegments('right'), [generateWallSegments]);
+
+    if (effectiveLength <= 0) return null;
 
     return (
         <group>
@@ -317,7 +309,7 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
                             scale={[isMirrored ? -1 : 1, 1, 1]}
                         >
                             <planeGeometry args={[TILE_LENGTH, CENTER_WIDTH]} />
-                            <meshBasicMaterial color="#e0e0e0"
+                            <meshBasicMaterial color={tint('#efb073')}
                                 map={floorTexture}
                                 side={THREE.DoubleSide}
                                 roughness={1}
@@ -335,7 +327,7 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
                             scale={[isMirrored ? -1 : 1, 1, 1]}
                         >
                             <planeGeometry args={[TILE_LENGTH, SIDE_WIDTH]} />
-                            <meshBasicMaterial color="#e0e0e0"
+                            <meshBasicMaterial color={tint('#ce874e')}
                                 map={leftSideTexture}
                                 side={THREE.DoubleSide}
                                 roughness={1}
@@ -353,7 +345,7 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
                             scale={[isMirrored ? -1 : 1, 1, 1]}
                         >
                             <planeGeometry args={[TILE_LENGTH, SIDE_WIDTH]} />
-                            <meshBasicMaterial color="#e0e0e0"
+                            <meshBasicMaterial color={tint('#ce874e')}
                                 map={rightSideTexture}
                                 side={THREE.DoubleSide}
                                 roughness={1}
@@ -396,7 +388,7 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
                             scale={[isMirrored ? -1 : 1, 1, 1]}
                         >
                             <planeGeometry args={[tileWidth, tileLength]} />
-                            <meshBasicMaterial color="#e0e0e0"
+                            <meshBasicMaterial color={tint('#b1e4df')}
                                 map={ceilingTexture}
                                 map-repeat={[tileWidth / 2, tileLength / 2]}
                                 side={THREE.DoubleSide}
@@ -417,12 +409,14 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
                 .map((seg, i) => {
                     // Wall texture clone (same pattern for wall + baseboard)
                     const segTexture = wallTexture.clone();
+                    repeatTexture(segTexture);
                     segTexture.needsUpdate = true;
                     segTexture.repeat.set(seg.width / 2, corridorHeight / 2);
 
                     // Baseboard texture clone
                     // Texture: 1582x94 px. Natural tile = (1582/94)*0.15 = 2.524 units wide
                     const bbTexture = baseboardTexture.clone();
+                    bbTexture.colorSpace = THREE.SRGBColorSpace;
                     bbTexture.needsUpdate = true;
                     bbTexture.wrapS = bbTexture.wrapT = THREE.RepeatWrapping;
                     bbTexture.rotation = 0; // CRITICAL: reset rotation (shared texture may have PI/2 from threshold)
@@ -461,7 +455,7 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
                             {/* Main Wall Segment */}
                             <mesh>
                                 <planeGeometry args={[seg.width, corridorHeight]} />
-                                <meshBasicMaterial color="#e0e0e0"
+                                <meshBasicMaterial {...wallFinish}
                                     map={segTexture}
                                     roughness={1}
                                     metalness={0}
@@ -471,7 +465,7 @@ const CorridorWalls = ({ zStart = 10, length = 80, doorPositions = [], zClip = 1
                             {/* Baseboard (Listwa przypodłogowa) - przycięta przy drzwiach */}
                             <mesh position={[bbOffsetX, -corridorHeight / 2 + 0.075, 0.01]}>
                                 <planeGeometry args={[bbWidth, 0.15]} />
-                                <meshBasicMaterial color="#e0e0e0"
+                                <meshBasicMaterial color={tint('#8c4e32')}
                                     map={bbTexture}
                                     roughness={0.8}
                                     side={THREE.DoubleSide}

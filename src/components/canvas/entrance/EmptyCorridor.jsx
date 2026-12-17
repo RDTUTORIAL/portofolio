@@ -1,7 +1,13 @@
+import { tint } from '../art/printColors';
 import { useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
+
+function configureFloor(texture) {
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(6.6, 20);
+}
 
 /**
  * EmptyCorridor Component
@@ -12,13 +18,10 @@ import { useTexture } from '@react-three/drei';
  */
 const EmptyCorridor = ({ camera }) => {
     const corridorWidth = 25; // Wide floor
-    const corridorHeight = 3.5; // Standard height for floor level calculation
     const [segmentBase, setSegmentBase] = useState(0);
 
     // Load floor texture
-    const floorTexture = useTexture('/textures/entrance/floor_paper.webp');
-    floorTexture.wrapS = floorTexture.wrapT = THREE.RepeatWrapping;
-    floorTexture.repeat.set(6.6, 20); // Adjust repeat to match aspect ratio (2816x1536) and new width
+    const floorTexture = useTexture('/textures/entrance/floor_paper.webp', configureFloor);
 
     // Update segment base when camera moves to a new segment (not every frame)
     useFrame(() => {
@@ -46,7 +49,6 @@ const EmptyCorridor = ({ camera }) => {
                     key={zStart}
                     zStart={zStart}
                     corridorWidth={corridorWidth}
-                    corridorHeight={corridorHeight}
                     floorTexture={floorTexture}
                 />
             ))}
@@ -57,7 +59,7 @@ const EmptyCorridor = ({ camera }) => {
 /**
  * Single empty corridor segment
  */
-const CorridorSegmentEmpty = ({ zStart, corridorWidth, corridorHeight, floorTexture }) => {
+const CorridorSegmentEmpty = ({ zStart, corridorWidth, floorTexture }) => {
     const length = 40;
     const zCenter = zStart - length / 2;
 
@@ -76,17 +78,10 @@ const CorridorSegmentEmpty = ({ zStart, corridorWidth, corridorHeight, floorText
                     alphaTest={0.1}
                     roughness={1}
                     metalness={0}
-                    color="#e0e0e0" // Keep white base
+                    color={tint('#bbce7d')}
                 />
             </mesh>
 
-            {/* Simple lighting - WYLACZONE */}
-            {/* <pointLight
-                position={[0, 1.2, zCenter]}
-                intensity={0.4}
-                color="#fffaf0"
-                distance={20}
-            /> */}
         </group>
     );
 };

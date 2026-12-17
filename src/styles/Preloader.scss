@@ -68,3 +68,14 @@
         mix-blend-mode: multiply; // Make it look written on paper
     }
 }
+
+.print-tour:not(.blueprint-active) {
+    .preloader__half {
+        background-color: #ffda94;
+        background-blend-mode: multiply;
+    }
+
+    .preloader__percentage { color: #153859; }
+    .preloader__ring circle:first-child { stroke: #006a77; }
+    .preloader__ring circle:last-child { stroke: #bb492e; }
+}

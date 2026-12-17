@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="192" viewBox="0 0 512 192">
+  <defs>
+    <radialGradient id="charcoal">
+      <stop stop-color="#2c2321" stop-opacity=".76"/>
+      <stop offset=".66" stop-color="#39302b" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#493d36" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="hatch" width="11" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(31)">
+      <path d="M1 0V22 M6 0L5 22 M9 4V18" stroke="#352823" fill="none" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <ellipse cx="256" cy="95" rx="256" ry="95" fill="url(#charcoal)"/>
+  <path d="M16 109Q58 73 162 62L110 61Q275 24 389 62L382 54Q454 69 493 106L456 102L471 113L391 109L444 128L355 135L376 144L219 142L146 151L171 136L29 124L99 108Z" fill="url(#hatch)" opacity=".43"/>
+  <path d="M12 96Q147 77 356 88M55 110L440 116M89 120L412 128M21 89L443 92M191 142L289 136M251 73L462 82M273 94L497 103M75 95L327 101" fill="none" stroke="#312722" stroke-width="3" opacity=".32"/>
+</svg>

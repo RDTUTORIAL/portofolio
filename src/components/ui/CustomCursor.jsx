@@ -18,10 +18,6 @@ const CustomCursor = () => {
         };
         window.addEventListener('mousemove', onMouseMoveInitial);
 
-        // GSAP quick setter for performance
-        const xSet = gsap.quickSetter(cursorRef.current, "x", "px");
-        const ySet = gsap.quickSetter(cursorRef.current, "y", "px");
-
         const onMouseMove = (e) => {
             // Slight smoothing
             gsap.to(cursorRef.current, {
@@ -49,10 +45,18 @@ const CustomCursor = () => {
             });
         });
 
-        // Add a global style to hide the real cursor completely
+        // Modal dialogs are above every z-index. Use the same artwork as a
+        // native cursor on that layer, including over the transparent backdrop.
         const styleEl = document.createElement('style');
         styleEl.innerHTML = `
             * { cursor: none !important; }
+            html:has(dialog:modal) .scene-cursor { visibility: hidden; }
+            dialog:modal, dialog:modal *, dialog:modal::backdrop {
+                cursor: url('/cursors/cursor-default.webp') 2 2, auto !important;
+            }
+            dialog:modal :is(button, a) {
+                cursor: url('/cursors/cursor-pointer.webp') 10 2, pointer !important;
+            }
         `;
         document.head.appendChild(styleEl);
 
@@ -71,6 +75,7 @@ const CustomCursor = () => {
     return (
         <div
             ref={cursorRef}
+            className="scene-cursor"
             style={{
                 position: 'fixed',
                 top: 0,

@@ -1,6 +1,16 @@
-import { useState, useRef, useEffect } from 'react';
-import { useFrame, useLoader, useThree } from '@react-three/fiber';
-import { Text, PositionalAudio, Float } from '@react-three/drei';
+import useDecoration from '../../../../hooks/useDecoration';
+import { printArt } from '../../../../config/texturePreloadList';
+import { usePerformance } from '../../../../context/PerformanceContext';
+import { journey } from '../../../../data/profile';
+import { illustratedStories } from '../../../../config/sceneArt';
+import { ArtworkLoader } from '../../ArtworkLoader';
+import learning from '../../art/learning.webp';
+import competition from '../../art/competition.webp';
+import { PRIVATE_OFFICE_COVER } from '../../../../data/galleryProjects';
+import { colorTexture } from '../../textures';
+import { Suspense, useState, useRef, useEffect } from 'react';
+import { useFrame, useLoader } from '@react-three/fiber';
+import { Text, PositionalAudio, Float, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import SkyChunk, { CHUNK_LENGTH, ROOM_Z } from './SkyChunk';
@@ -12,17 +22,19 @@ import '../../shaders/RevealBasicMaterial';
 import { isTouchDevice } from '../../../../utils/deviceDetect';
 import { useAudio } from '../../../../context/AudioManager';
 
+const prints = printArt?.rooms.about;
+const useAvatar = prints ? useDecoration : useTexture;
 const _tempVec3 = new THREE.Vector3();
 const STORY_CYCLE_LENGTH = 120;
 const MILESTONE_CORRIDOR_CLIP_Z = -8.0;
 
 const isBlueprintMode = () => typeof document !== 'undefined' && document.documentElement.classList.contains('blueprint-mode');
 const titleColor = () => (isBlueprintMode() ? BLUEPRINT_THEME.line : '#1a1a1a');
-const bodyColor = () => (isBlueprintMode() ? BLUEPRINT_THEME.paper : '#555555');
+const bodyColor = () => (isBlueprintMode() ? BLUEPRINT_THEME.paper : prints ? '#192f46' : '#555555');
 const wireColor = () => (isBlueprintMode() ? BLUEPRINT_THEME.line : '#333');
 const labelOutline = () => (isBlueprintMode() ? BLUEPRINT_THEME.background : '#fff');
 
-export const BALLOON_AUDIO_SETTINGS = {
+const BALLOON_AUDIO_SETTINGS = {
     volume: 1.0,
     distance: 2,
     rolloff: 2
@@ -89,7 +101,7 @@ const AwardButton = ({ onClick, texture, paintedTexture, width, height, position
                     uProgress={0.0}
                 />
             </mesh>
-            <Text position={[0, 0, 0.05]} fontSize={0.25} color={isBlueprintMode() ? BLUEPRINT_THEME.background : '#1a1a1a'} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Bold.ttf">
+            <Text position={[0, 0, 0.05]} fontSize={0.25} color={isBlueprintMode() ? BLUEPRINT_THEME.background : '#1a1a1a'} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Bold.woff">
                 {isBlueprintMode() ? 'OPEN' : label}
             </Text>
         </group>
@@ -140,7 +152,8 @@ const InfiniteSkyManager = ({ scrollProgressRef }) => {
 };
 
 const IntroMilestone = ({ z, scrollProgressRef }) => {
-    const avatarTexture = useLoader(THREE.TextureLoader, '/textures/about/awatarnachmurce.webp');
+    const { reducedMotion } = usePerformance();
+    const avatarTexture = useAvatar(prints?.avatar ?? '/textures/about/awatarnachmurce.webp');
     const groupRef = useRef();
     const titleRef = useRef();
     const brandRef = useRef();
@@ -149,8 +162,8 @@ const IntroMilestone = ({ z, scrollProgressRef }) => {
     const motto2Ref = useRef();
     const baseY = 2;
     const legacyAspectRatio = 2816 / 1536;
-    const avatarWidth = 6;
-    const avatarHeight = avatarWidth / legacyAspectRatio;
+    const avatarWidth = prints ? 5.4 : 6;
+    const avatarHeight = prints ? avatarWidth * 413 / 650 : avatarWidth / legacyAspectRatio;
     const { discoverSecret } = useSecrets();
     const [avatarMood, setAvatarMood] = useState(false);
 
@@ -159,7 +172,7 @@ const IntroMilestone = ({ z, scrollProgressRef }) => {
         setAvatarMood(true);
         discoverSecret(SECRET_IDS.ABOUT_AVATAR);
 
-        if (avatarRef.current) {
+        if (avatarRef.current && !reducedMotion) {
             gsap.killTweensOf(avatarRef.current.scale);
             gsap.killTweensOf(avatarRef.current.rotation);
             gsap.fromTo(avatarRef.current.scale,
@@ -198,7 +211,7 @@ const IntroMilestone = ({ z, scrollProgressRef }) => {
         if (titleRef.current) titleRef.current.position.x = -spreadFactor * maxSpread * 0.8;
         if (brandRef.current) brandRef.current.position.x = spreadFactor * maxSpread * 0.6;
         if (avatarRef.current) {
-            avatarRef.current.position.y = baseY + Math.sin(time * 0.8) * 0.15 + spreadFactor * 3;
+            avatarRef.current.position.y = baseY + (reducedMotion ? 0 : Math.sin(time * 1.55) * 0.15) + spreadFactor * 3;
             avatarRef.current.position.x = -spreadFactor * maxSpread * 0.3;
         }
         if (motto1Ref.current) motto1Ref.current.position.x = spreadFactor * maxSpread * 0.7;
@@ -207,21 +220,22 @@ const IntroMilestone = ({ z, scrollProgressRef }) => {
 
     return (
         <group ref={groupRef} position={[0, 0, z]}>
-            <Text ref={titleRef} position={[0, 5, 0.1]} fontSize={1.2} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/RubikScribble-Regular.ttf">
+            <Text ref={titleRef} position={[0, 5, 0.1]} fontSize={1.2} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/RubikScribble-Regular.woff">
                 DANIS
             </Text>
-            <Text ref={brandRef} position={[0, 4.3, 0.1]} fontSize={0.45} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.ttf">
+            <Text ref={brandRef} position={[0, 4.3, 0.1]} fontSize={0.45} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.woff">
                 {'< Creative Software Engineer />'}
             </Text>
             <mesh
                 ref={avatarRef}
+                visible={!!avatarTexture}
                 position={[0, baseY, 0]}
                 onPointerDown={handleAvatarClick}
                 onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; }}
                 onPointerOut={(e) => { e.stopPropagation(); document.body.style.cursor = 'auto'; }}
             >
                 <planeGeometry args={[avatarWidth, avatarHeight]} />
-                <meshBasicMaterial color={isBlueprintMode() ? BLUEPRINT_THEME.paper : '#e0e0e0'} map={avatarTexture} transparent side={THREE.DoubleSide} depthWrite={false} />
+                <meshBasicMaterial color={isBlueprintMode() ? BLUEPRINT_THEME.paper : prints ? '#fff8e6' : '#e0e0e0'} map={avatarTexture} transparent side={THREE.DoubleSide} depthWrite={false} />
             </mesh>
             <mesh position={[0, baseY, 0.08]} onPointerDown={handleAvatarClick}>
                 <planeGeometry args={[avatarWidth * 0.92, avatarHeight * 0.92]} />
@@ -234,21 +248,21 @@ const IntroMilestone = ({ z, scrollProgressRef }) => {
                     color={isBlueprintMode() ? BLUEPRINT_THEME.line : '#4a4a4a'}
                     anchorX="center"
                     anchorY="middle"
-                    font="/fonts/CabinSketch-Bold.ttf"
+                    font="/fonts/CabinSketch-Bold.woff"
                     outlineWidth={0.025}
                     outlineColor={labelOutline()}
                 >
                     {'still debugging the sky'}
                 </Text>
             )}
-            <Text ref={motto1Ref} position={[0, 0, 0.1]} fontSize={0.32} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.ttf" fontStyle="italic">
+            <Text ref={motto1Ref} position={[0, 0, 0.1]} fontSize={0.32} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.woff" fontStyle="italic">
                 {'"I started coding in grade 6,'}
             </Text>
-            <Text ref={motto2Ref} position={[0, -0.5, 0]} fontSize={0.32} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.ttf" fontStyle="italic">
+            <Text ref={motto2Ref} position={[0, -0.5, 0]} fontSize={0.32} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.woff" fontStyle="italic">
                 {'and kept turning curiosity into real systems."'}
             </Text>
             {isBlueprintMode() && (
-                <Text position={[0, -1.15, 0.2]} fontSize={0.12} color={BLUEPRINT_THEME.line} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.ttf">
+                <Text position={[0, -1.15, 0.2]} fontSize={0.12} color={BLUEPRINT_THEME.line} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.woff">
                     {'still exploring'}
                 </Text>
             )}
@@ -262,7 +276,7 @@ const AWARDS_DATA = {
         layout: 'story',
         title: 'The Origin',
         date: 'Grade 6 onward',
-        description: 'I started learning coding in grade 6, then kept exploring through private experiments, IoT builds, and small systems that taught me how software connects with the physical world.',
+        description: journey.origin,
         url: '#',
         gallery: [
             { label: 'IoT Prototyping', date: 'Hardware Experiments', image: '/textures/about/img/iot-lksai-nasional.webp', url: '#' },
@@ -275,7 +289,7 @@ const AWARDS_DATA = {
         layout: 'story',
         title: 'The Competitor',
         date: 'City & Bali Province',
-        description: 'Competitions helped sharpen my discipline across web and AI. LKS gave me room to test my skills under pressure, from city-level web achievements to province-level web and AI results.',
+        description: journey.competitor,
         url: '#',
         gallery: [
             { label: 'LKS Web Technologies', date: 'City Level', image: '/textures/about/img/lkskotaweb.webp', url: '#' },
@@ -288,15 +302,27 @@ const AWARDS_DATA = {
         layout: 'story',
         title: 'Real World Impact',
         date: 'SMK years',
-        description: 'During SMK, exploration turned into delivery. I worked on websites, dashboards, academic systems, company projects, and production-level needs where curiosity matured into responsibility.',
+        description: journey.realworld,
         url: '#',
         gallery: [
-            { label: 'Mahaputra Dashboard', date: 'Operational System', image: '/textures/about/img/mahaputra.webp', url: '#' },
+            { label: 'Mahaputra Sejahtera', date: 'Private dashboard · Illustration', image: PRIVATE_OFFICE_COVER.painted, url: '#' },
             { label: 'Iraga Coffee', date: 'Web Experience', image: '/textures/about/img/iragacoffee.webp', url: '#' }
         ],
         platformConfig: { label: 'REAL WORLD', color: '#1a1a1a', icon: '🌍' }
     }
 };
+
+function MilestoneSketch({ src }) {
+    const texture = useLoader(ArtworkLoader, src);
+    useEffect(() => colorTexture(texture), [texture]);
+    if (texture.userData.missing) return null;
+    return (
+        <mesh>
+            <planeGeometry args={[prints ? 1.92 * texture.image.width / texture.image.height : 2.9, 1.92]} />
+            <meshBasicMaterial map={texture} transparent alphaTest={0.25} />
+        </mesh>
+    );
+}
 
 const AwardsMilestone = ({ z, scrollProgressRef }) => {
     const isTouch = isTouchDevice();
@@ -306,10 +332,8 @@ const AwardsMilestone = ({ z, scrollProgressRef }) => {
     const competitorRef = useRef();
     const realworldRef = useRef();
 
-    const buttonTexture = useLoader(THREE.TextureLoader, '/textures/about/button.webp');
-    const buttonPaintedTexture = useLoader(THREE.TextureLoader, isTouch ? '/textures/about/button.webp' : '/textures/about/button_painted.webp');
-    buttonTexture.colorSpace = THREE.SRGBColorSpace;
-    buttonPaintedTexture.colorSpace = THREE.SRGBColorSpace;
+    const buttonTexture = useTexture(prints ? '/textures/about/button_painted.webp' : '/textures/about/button.webp', colorTexture);
+    const buttonPaintedTexture = useTexture(isTouch && !prints ? '/textures/about/button.webp' : '/textures/about/button_painted.webp', colorTexture);
 
     const buttonLegacyAspect = 894 / 208;
     const buttonHeight = 0.35;
@@ -354,45 +378,51 @@ const AwardsMilestone = ({ z, scrollProgressRef }) => {
 
     return (
         <group ref={groupRef} position={[0, 2, z]}>
-            <Text position={[0, 4, 0]} fontSize={1.2} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/RubikScribble-Regular.ttf">
+            <Text position={[0, 4, 0]} fontSize={1.2} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/RubikScribble-Regular.woff">
                 MILESTONES
             </Text>
 
             <group ref={competitorRef} position={[0, 0.5, -0.5]}>
-                <Float speed={2} rotationIntensity={1} floatIntensity={1}>
-                    <mesh position={[0, 0, 0]}>
-                        <octahedronGeometry args={[1, 0]} />
-                        <meshBasicMaterial color={wireColor()} wireframe />
-                    </mesh>
-                </Float>
+                {illustratedStories ? <Suspense fallback={null}><MilestoneSketch src={prints?.competition ?? competition} /></Suspense> : (
+                    <Float speed={2} rotationIntensity={1} floatIntensity={1}>
+                        <mesh position={[0, 0, 0]}>
+                            <octahedronGeometry args={[1, 0]} />
+                            <meshBasicMaterial color={wireColor()} wireframe />
+                        </mesh>
+                    </Float>
+                )}
                 <AwardButton onClick={(e) => { e.stopPropagation(); openOverlay(AWARDS_DATA.competitor); }} texture={buttonTexture} paintedTexture={buttonPaintedTexture} width={buttonWidth} height={buttonHeight} position={[0, buttonY, 0.05]} label="EXPLORE" />
-                <Text position={[0, 1.5, 0.01]} fontSize={0.45} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Bold.ttf">
+                <Text position={[0, 1.5, 0.01]} fontSize={0.45} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Bold.woff">
                     THE COMPETITOR
                 </Text>
             </group>
 
             <group ref={realworldRef} position={[0, 0.5, -0.2]}>
-                <Float speed={2.5} rotationIntensity={1.5} floatIntensity={1}>
-                    <mesh position={[0, 0, 0]}>
-                        <sphereGeometry args={[1, 16, 16]} />
-                        <meshBasicMaterial color={wireColor()} wireframe />
-                    </mesh>
-                </Float>
+                {illustratedStories ? <Suspense fallback={null}><MilestoneSketch src={prints?.work ?? '/textures/corridor/danis-at-work.webp'} /></Suspense> : (
+                    <Float speed={2.5} rotationIntensity={1.5} floatIntensity={1}>
+                        <mesh position={[0, 0, 0]}>
+                            <sphereGeometry args={[1, 16, 16]} />
+                            <meshBasicMaterial color={wireColor()} wireframe />
+                        </mesh>
+                    </Float>
+                )}
                 <AwardButton onClick={(e) => { e.stopPropagation(); openOverlay(AWARDS_DATA.realworld); }} texture={buttonTexture} paintedTexture={buttonPaintedTexture} width={buttonWidth} height={buttonHeight} position={[0, buttonY, 0.05]} label="EXPLORE" />
-                <Text position={[0, 1.5, 0.01]} fontSize={0.45} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Bold.ttf">
+                <Text position={[0, 1.5, 0.01]} fontSize={0.45} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Bold.woff">
                     REAL WORLD
                 </Text>
             </group>
 
             <group ref={originRef} position={[0, 0.5, 0]}>
-                <Float speed={3} rotationIntensity={2} floatIntensity={2}>
-                    <mesh position={[0, 0, 0]}>
-                        <icosahedronGeometry args={[1, 0]} />
-                        <meshBasicMaterial color={isBlueprintMode() ? BLUEPRINT_THEME.paper : '#1a1a1a'} wireframe />
-                    </mesh>
-                </Float>
+                {illustratedStories ? <Suspense fallback={null}><MilestoneSketch src={prints?.learning ?? learning} /></Suspense> : (
+                    <Float speed={3} rotationIntensity={2} floatIntensity={2}>
+                        <mesh position={[0, 0, 0]}>
+                            <icosahedronGeometry args={[1, 0]} />
+                            <meshBasicMaterial color={isBlueprintMode() ? BLUEPRINT_THEME.paper : '#1a1a1a'} wireframe />
+                        </mesh>
+                    </Float>
+                )}
                 <AwardButton onClick={(e) => { e.stopPropagation(); openOverlay(AWARDS_DATA.origin); }} texture={buttonTexture} paintedTexture={buttonPaintedTexture} width={buttonWidth} height={buttonHeight} position={[0, buttonY, 0.05]} label="EXPLORE" />
-                <Text position={[0, 1.5, 0.01]} fontSize={0.45} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Bold.ttf">
+                <Text position={[0, 1.5, 0.01]} fontSize={0.45} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Bold.woff">
                     THE ORIGIN
                 </Text>
             </group>
@@ -428,15 +458,14 @@ const SIZE_MULTIPLIERS = {
 const SkillBalloon = ({ config, revealFactorRef, spreadFactorRef, timeRef }) => {
     const { discoverSecret } = useSecrets();
     const isTouch = isTouchDevice();
-    const texture = useLoader(THREE.TextureLoader, config.texture);
-    const paintedTextureUrl = isTouch ? config.texture : config.paintedTexture;
-    const paintedTexture = useLoader(THREE.TextureLoader, paintedTextureUrl);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    paintedTexture.colorSpace = THREE.SRGBColorSpace;
+    const texture = useTexture(prints ? config.paintedTexture : config.texture, colorTexture);
+    const paintedTextureUrl = isTouch && !prints ? config.texture : config.paintedTexture;
+    const paintedTexture = useTexture(paintedTextureUrl, colorTexture);
 
     const [isPopping, setIsPopping] = useState(false);
     const [hovered, setHovered] = useState(false);
     const [isFadingOutText, setIsFadingOutText] = useState(false);
+    const balloonMesh = useRef();
     const popRef = useRef(0);
     const textFadeRef = useRef(1);
     const respawnOffsetRef = useRef(0);
@@ -519,6 +548,8 @@ const SkillBalloon = ({ config, revealFactorRef, spreadFactorRef, timeRef }) => 
             if (hideDelayRef.current) hideDelayRef.current.kill();
             if (balloonRevealRef.current) balloonRevealRef.current.uProgress = 0;
         }
+
+        if (balloonMesh.current) balloonMesh.current.visible = popRef.current < 0.99;
 
         if (isFadingOutText) {
             textFadeRef.current = THREE.MathUtils.lerp(textFadeRef.current, 0, 2 * delta);
@@ -616,13 +647,13 @@ const SkillBalloon = ({ config, revealFactorRef, spreadFactorRef, timeRef }) => 
                             targetMagnet.current.y = (e.point.y - _tempVec3.y) * 0.15;
                         }
                     }}
-                    visible={popRef.current < 0.99}
+                    ref={balloonMesh}
                 >
                     <planeGeometry args={[baseHeight * aspect, baseHeight]} />
                     <revealBasicMaterial ref={balloonRevealRef} map={texture} transparent side={THREE.DoubleSide} depthWrite={false} uProgress={0.0} />
                 </mesh>
 
-                {isPopping && textFadeRef.current > 0.01 && (
+                {isPopping && (
                     <Text
                         ref={textRef}
                         position={[0, 0, 0.1]}
@@ -630,7 +661,7 @@ const SkillBalloon = ({ config, revealFactorRef, spreadFactorRef, timeRef }) => 
                         color={titleColor()}
                         anchorX="center"
                         anchorY="middle"
-                        font="/fonts/RubikScribble-Regular.ttf"
+                        font="/fonts/RubikScribble-Regular.woff"
                         fillOpacity={0}
                         outlineWidth={0.02}
                         outlineColor={labelOutline()}
@@ -647,7 +678,7 @@ const SkillBalloon = ({ config, revealFactorRef, spreadFactorRef, timeRef }) => 
                         color={BLUEPRINT_THEME.line}
                         anchorX="center"
                         anchorY="middle"
-                        font="/fonts/CabinSketch-Regular.ttf"
+                        font="/fonts/CabinSketch-Regular.woff"
                         outlineWidth={0.02}
                         outlineColor={BLUEPRINT_THEME.background}
                     >
@@ -662,6 +693,7 @@ const SkillBalloon = ({ config, revealFactorRef, spreadFactorRef, timeRef }) => 
 };
 
 const SkillsMilestone = ({ z, scrollProgressRef }) => {
+    const { reducedMotion } = usePerformance();
     const groupRef = useRef();
     const revealFactorRef = useRef(0);
     const spreadFactorRef = useRef(0);
@@ -674,7 +706,7 @@ const SkillsMilestone = ({ z, scrollProgressRef }) => {
         groupRef.current.visible = worldZ < MILESTONE_CORRIDOR_CLIP_Z;
         if (!groupRef.current.visible) return;
 
-        timeRef.current = state.clock.elapsedTime;
+        timeRef.current = reducedMotion ? 0 : state.clock.elapsedTime;
         const distanceZ = z + scrollProgress - 55;
 
         const revealStart = -100;
@@ -704,13 +736,13 @@ const SkillsMilestone = ({ z, scrollProgressRef }) => {
 
     return (
         <group ref={groupRef} position={[0, 0, z]}>
-            <Text position={[0, 6, 0.5]} fontSize={1.2} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/RubikScribble-Regular.ttf">
+            <Text position={[0, 6, 0.5]} fontSize={1.2} color={titleColor()} anchorX="center" anchorY="middle" font="/fonts/RubikScribble-Regular.woff">
                 SKILLS
             </Text>
-            <Text position={[0, 5.2, 0.5]} fontSize={0.4} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.ttf">
+            <Text position={[0, 5.2, 0.5]} fontSize={0.4} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.woff">
                 The Core Pillars
             </Text>
-            <Text position={[0, 4.6, 0.5]} fontSize={0.25} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.ttf" maxWidth={6} textAlign="center">
+            <Text position={[0, 4.6, 0.5]} fontSize={0.25} color={bodyColor()} anchorX="center" anchorY="middle" font="/fonts/CabinSketch-Regular.woff" maxWidth={6} textAlign="center">
                 {'Web engineering at the core, with curiosity stretching into AI, cybersecurity, IoT, and embedded systems.'}
             </Text>
 

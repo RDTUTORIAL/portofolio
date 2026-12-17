@@ -1,4 +1,6 @@
-import { useRef, useState, useEffect } from 'react';
+import { tint } from '../art/printColors';
+import { colorTexture } from '../textures';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Text, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
@@ -6,12 +8,23 @@ import gsap from 'gsap';
 import '../shaders/RevealMaterial'; // Registers alpha-discard reveal shader
 import { playBackgroundMusic } from '../../../utils/audioManager';
 import { useAchievements } from '../../../context/AchievementsContext';
+import { compactEntrance as isMobile, doorBack, doorEdge, printArt, facade as entranceArt } from '../../../config/texturePreloadList';
+import { sketchbook } from '../../../config/sceneArt';
+import { usePerformance } from '../../../context/PerformanceContext';
+import EntranceWindow from './EntranceWindow';
+import useDecoration from '../../../hooks/useDecoration';
+import { useArtwork } from '../ArtworkLoader';
+import { PrintedCat, PrintedWindow } from './PrintedEntrance';
 import { isTouchDevice } from '../../../utils/deviceDetect';
 
-// Use same font as App.jsx preload (Inter) - works reliably
-const FONT_URL = 'https://fonts.gstatic.com/s/inter/v12/UcCO3FwrK3iLTeHuS_fvQtMwCp50KnMw2boKoduKmMEVuLyfAZ9hjp-Ek-_EeA.woff';
+const useSceneryTexture = printArt ? useDecoration : useTexture;
+const useFacadeTexture = printArt ? useArtwork : useTexture;
+const touch = isTouchDevice();
+const stopPress = event => event.stopPropagation();
 
-
+const EntranceNature = printArt || import.meta.env.MODE === 'entrance'
+    ? lazy(() => import('./EntranceNature').catch(() => ({ default: () => null })))
+    : null;
 
 /**
  * EntranceDoors Component - 3D Entrance to the Corridor
@@ -22,6 +35,9 @@ const FONT_URL = 'https://fonts.gstatic.com/s/inter/v12/UcCO3FwrK3iLTeHuS_fvQtMw
 const EntranceDoors = ({
     position = [0, 0, 22],
     onComplete,
+    isOpen,
+    onOpening,
+    ready,
     corridorHeight = 8, // Taller wall
     corridorWidth = 15 // Wider wall
 }) => {
@@ -36,50 +52,38 @@ const EntranceDoors = ({
     const leftHandlePaintedRef = useRef(); // Painted handle mesh visibility
     const rightHandlePaintedRef = useRef(); // Painted handle mesh visibility
     const groupRef = useRef();
-    const [isOpen, setIsOpen] = useState(false);
-    const [isHovered, setIsHovered] = useState(false);
-    const [isAnimating, setIsAnimating] = useState(false);
-    const [isWindowHovered, setIsWindowHovered] = useState(false);
-    const windowAvatarRef = useRef();
+    const opening = useRef(null);
+    // Keep time outside the optional layer across reduced-motion changes.
+    const flightTimeRef = useRef(0);
+    const { reducedMotion, motion } = usePerformance();
     const { camera } = useThree();
     const { unlockAchievement } = useAchievements();
 
-    const [isMobile, setIsMobile] = useState(false);
-
-    useEffect(() => {
-        setIsMobile(isTouchDevice() || window.innerWidth < 1000);
-    }, []);
-
-    // Dla hooków tekstur musimy obliczyć to raz na starcie
-    const isMobileDevice = typeof window !== 'undefined' && (isTouchDevice() || window.innerWidth < 1000);
     const dummyTex = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
     const frameTexture = useTexture('/textures/doors/frame_sketch.webp');
-    const doorLeftTexture = useTexture('/textures/doors/door_left_sketch.webp');
-    const doorRightTexture = useTexture('/textures/doors/door_right_sketch.webp');
+    const doorLeftTexture = useFacadeTexture(entranceArt.left);
+    const doorRightTexture = useFacadeTexture(entranceArt.right);
 
-    // Mobile optimization: Don't load painted textures or handles on phones
-    const doorRightPaintedTexture = useTexture(isMobileDevice ? dummyTex : '/textures/doors/door_right_painted.webp');
-    const doorLeftPaintedTexture = useTexture(isMobileDevice ? dummyTex : '/textures/doors/door_left_painted.webp');
+    const doorRightPaintedTexture = useFacadeTexture(isMobile && !printArt ? dummyTex : entranceArt.rightPainted);
+    const doorLeftPaintedTexture = useFacadeTexture(isMobile && !printArt ? dummyTex : entranceArt.leftPainted);
     const handleLeftTexture = useTexture('/textures/doors/handle_left_sketch.webp');
-    const handleLeftPaintedTexture = useTexture(isMobileDevice ? dummyTex : '/textures/doors/handle_left_painted.webp');
+    const handleLeftPaintedTexture = useTexture(isMobile || printArt ? dummyTex : '/textures/doors/handle_left_painted.webp');
     const handleRightTexture = useTexture('/textures/doors/handle_right_sketch.webp');
-    const handleRightPaintedTexture = useTexture(isMobileDevice ? dummyTex : '/textures/doors/handle_right_painted.webp');
+    const handleRightPaintedTexture = useTexture(isMobile || printArt ? dummyTex : '/textures/doors/handle_right_painted.webp');
 
-    // Dynamic textures for mobile
-    const doorBackTexture = useTexture(isMobileDevice ? '/textures/doors/door_back.webp' : '/textures/doors/door_back_left_sketch.webp');
-    const edgeTexture = useTexture(isMobileDevice ? '/textures/doors/pien_sketch.webp' : '/textures/doors/pien.webp');
+    const doorBackTexture = useTexture(doorBack);
+    const edgeTexture = useTexture(doorEdge);
 
-    const bricksTexture = useTexture('/textures/entrance/wall_bricks_2.webp');
+    const bricksTexture = useTexture(entranceArt.wall);
     const stonePathTexture = useTexture('/textures/entrance/stone-path.webp');
-    // const catTexture = useTexture('/textures/entrance/cat_sketch.webp'); // Old side cat
-    const catFrontBodyTexture = useTexture('/textures/entrance/cat_front_body.webp');
-    const windowSketchTexture = useTexture('/textures/entrance/window_sketch.webp');
-    const avatarWindowTexture = useTexture('/textures/entrance/avatar_window.webp');
-    const treeTexture = useTexture('/textures/entrance/tree_sketch.webp');
-    const mouseTexture = useTexture('/textures/entrance/mouse_hanging.webp');
-    const potTexture = useTexture('/textures/entrance/pot_with_duck.webp');
-    const bugTexture = useTexture('/textures/entrance/bug_sketch.webp');
+    const catFrontBodyTexture = useTexture(printArt ? dummyTex : '/textures/entrance/cat_front_body.webp');
+    const windowSketchTexture = useTexture(printArt ? dummyTex : '/textures/entrance/window_sketch.webp');
+    const avatarWindowTexture = useTexture(printArt ? dummyTex : '/textures/entrance/avatar_window.webp');
+    const treeTexture = useSceneryTexture(entranceArt.tree);
+    const mouseTexture = useSceneryTexture(printArt?.mouse ?? '/textures/entrance/mouse_hanging.webp');
+    const potTexture = useTexture(entranceArt.planter, printArt ? colorTexture : undefined);
+    const bugTexture = useSceneryTexture(printArt?.bug ?? '/textures/entrance/bug_sketch.webp');
     const inkSplashTexture = useTexture('/images/ink-splash.webp');
     const speechBubbleTexture = useTexture('/textures/entrance/speech_bubble.webp');
 
@@ -91,7 +95,6 @@ const EntranceDoors = ({
 
     // Bug Click Animation State
     const [isBugClicked, setIsBugClicked] = useState(false);
-    const [textVisible, setTextVisible] = useState(false);
     const [clipProgress, setClipProgress] = useState(0); // 0-1 for pencil drawing reveal
     const inkSplashRef = useRef();
     const handleHideDelayRef = useRef(); // Track pending gsap.delayedCall for handle visibility
@@ -103,18 +106,18 @@ const EntranceDoors = ({
     const [duckQuote, setDuckQuote] = useState('');
     const speechBubbleRef = useRef();
 
-    // Rubber Duck Debugging Quotes
+    // Stick to glyphs in the bundled Inter font so the bubble also works offline.
     const duckQuotes = [
         "Have you tried console.log()?",
         "Did you clear the cache?",
-        "It works on my machine! 🤷",
+        "It works on my machine!",
         "Have you turned it off and on again?",
         "Maybe it's a CSS issue?",
         "Check for missing semicolons!",
         "Did you read the error message?",
         "Have you tried Stack Overflow?",
         "Is it plugged in?",
-        "Works in production! 🚀",
+        "Works in production!",
     ];
 
     // Bug Click Handler
@@ -151,7 +154,6 @@ const EntranceDoors = ({
         }
 
         // Pencil drawing effect - smooth reveal from left to right
-        setTextVisible(true);
         setClipProgress(0);
 
         if (bugFixedTextRef.current) {
@@ -221,12 +223,6 @@ const EntranceDoors = ({
         }, 3000);
     };
 
-    // ... (lines omitted)
-
-
-
-    // Door dimensions - calculated from texture proportions (332x848 = 1:2.55)
-    // Door dimensions - calculated from texture proportions (332x848 = 1:2.55)
     const doorWidth = 0.94;
     const doorHeight = 2.4;
     const doorOpeningWidth = doorWidth * 2; // Both doors together
@@ -245,29 +241,29 @@ const EntranceDoors = ({
     const topWallCenterY = doorBottomY + doorHeight + topWallHeight / 2;
     const sideWallWidth = (corridorWidth - doorOpeningWidth) / 2;
 
+    useEffect(() => {
+        if (reducedMotion) opening.current?.progress(1);
+    }, [reducedMotion]);
 
-
-    // Cat Interaction State
-
+    useEffect(() => () => {
+        opening.current?.kill();
+        handleHideDelayRef.current?.kill();
+    }, []);
 
     // Handle click
     const handleClick = (e) => {
         e.stopPropagation();
-        if (isOpen || isAnimating) return;
+        if (opening.current) return;
 
         // Reset cursor immediately on transition start
         document.body.style.cursor = "auto";
 
-        setIsOpen(true);
-        setIsAnimating(true);
+        onOpening();
         playBackgroundMusic();
         unlockAchievement('corridor_enter');
 
-        const tl = gsap.timeline({
-            onComplete: () => {
-                onComplete?.();
-            }
-        });
+        const tl = gsap.timeline({ onComplete });
+        opening.current = tl;
 
         // Press handles down fully (like really opening)
         if (leftHandleRef.current) {
@@ -300,17 +296,17 @@ const EntranceDoors = ({
 
         // Camera flies through - stop closer to the avatar/hero text
         tl.to(camera.position, {
-            z: 11,  // Closer stop point (was 11)
+            z: 11,
             y: 0.2, // Match hook's base Y position
             duration: 1.8,
             ease: 'power2.inOut'
         }, 0.3);
+        if (reducedMotion) tl.progress(1);
     };
 
     // Handle hover - doors slightly open to indicate interactivity
     const handlePointerEnter = () => {
-        if (isOpen || isAnimating || isMobile) return;
-        setIsHovered(true);
+        if (isOpen || isMobile) return;
         document.body.style.cursor = "pointer";
 
         // Slightly open doors on hover
@@ -385,8 +381,7 @@ const EntranceDoors = ({
     };
 
     const handlePointerLeave = () => {
-        if (isOpen || isAnimating || isMobile) return;
-        setIsHovered(false);
+        if (isOpen || isMobile) return;
         document.body.style.cursor = "auto";
 
         // Close doors back
@@ -462,8 +457,6 @@ const EntranceDoors = ({
         });
     };
 
-
-
     // --- Cat Eye Tracking Logic ---
     useFrame((state) => {
         if (!leftPupilRef.current || !rightPupilRef.current) return;
@@ -491,11 +484,11 @@ const EntranceDoors = ({
     // --- Mouse Swinging Animation ---
     const mousePivotRef = useRef();
     useFrame(({ clock }) => {
+        if (reducedMotion) return;
         if (mousePivotRef.current) {
-            // Gentle swing: sin wave
-            // Amplitude: 0.05 radians (approx 3 degrees)
-            // Speed: 1.5
-            mousePivotRef.current.rotation.x = Math.sin(clock.elapsedTime * 1.5) * 0.05;
+            const swing = Math.sin(clock.elapsedTime * 1.5);
+            if (printArt) mousePivotRef.current.rotation.z = swing * 0.08;
+            else mousePivotRef.current.rotation.x = swing * 0.05;
         }
 
         // --- Bug Animation ---
@@ -516,56 +509,10 @@ const EntranceDoors = ({
         }
     });
 
-
-
-    // Helper for window hover
-    const handleWindowEnter = (e) => {
-        e.stopPropagation();
-        setIsWindowHovered(true);
-        document.body.style.cursor = "pointer";
-
-        if (windowAvatarRef.current) {
-            gsap.to(windowAvatarRef.current.position, {
-                x: 2.5,
-                duration: 0.5,
-                ease: 'back.out(1.7)',
-                overwrite: true
-            });
-            gsap.to(windowAvatarRef.current.rotation, {
-                z: 0.1,
-                duration: 0.5,
-                ease: 'power2.out',
-                overwrite: true
-            });
-        }
-    };
-
-    const handleWindowLeave = (e) => {
-        e.stopPropagation();
-        setIsWindowHovered(false);
-        document.body.style.cursor = "auto";
-
-        if (windowAvatarRef.current) {
-            gsap.to(windowAvatarRef.current.position, {
-                x: 3.5,
-                duration: 0.4,
-                ease: 'power2.in',
-                overwrite: true
-            });
-            gsap.to(windowAvatarRef.current.rotation, {
-                z: 0,
-                duration: 0.4,
-                ease: 'power2.in',
-                overwrite: true
-            });
-        }
-    };
-
     // Frame center Y - aligned with doors
     const frameCenterY = doorBottomY + frameHeight / 2;
 
     const facadeYOffset = -1.65;
-
 
     const pathWidth = frameWidth + 0.4;
     // New texture is 1005x2317 (approx 1:2.3 ratio). 
@@ -582,29 +529,28 @@ const EntranceDoors = ({
                 rotation={[-Math.PI / 2, 0, 0]}
             >
                 <planeGeometry args={[pathWidth, pathLength]} />
-                <meshBasicMaterial color="#e0e0e0"
+                <meshBasicMaterial color={tint('#eeb781')}
                     map={stonePathTexture}
                     transparent={true}
                 />
             </mesh>
 
-
             {/* LEFT WALL PANEL */}
             <mesh position={[-(doorOpeningWidth / 2 + sideWallWidth / 2), wallCenterY, 0]}>
                 <boxGeometry args={[sideWallWidth, corridorHeight, wallThickness]} />
-                <meshBasicMaterial color="#e0e0e0" roughness={0.95} />
+                <meshBasicMaterial color={tint('#ffbc83')} roughness={0.95} />
             </mesh>
 
             {/* RIGHT WALL PANEL */}
             <mesh position={[(doorOpeningWidth / 2 + sideWallWidth / 2), wallCenterY, 0]}>
                 <boxGeometry args={[sideWallWidth, corridorHeight, wallThickness]} />
-                <meshBasicMaterial color="#e0e0e0" roughness={0.95} />
+                <meshBasicMaterial color={tint('#ffbc83')} roughness={0.95} />
             </mesh>
 
             {/* TOP WALL PANEL */}
             <mesh position={[0, topWallCenterY, 0]}>
                 <boxGeometry args={[doorOpeningWidth, topWallHeight, wallThickness]} />
-                <meshBasicMaterial color="#e0e0e0" roughness={0.95} />
+                <meshBasicMaterial color={tint('#ffbc83')} roughness={0.95} />
             </mesh>
 
             {/* === BRICK FACADE === */}
@@ -613,10 +559,13 @@ const EntranceDoors = ({
                 1. args={[Szerokość, Wysokość]} - Rozmiar obrazka
                 2. facadeYOffset - Przesunięcie góra/dół (np. -1 obniży, 1 podwyższy)
             */}
-            <mesh position={[0, wallCenterY + facadeYOffset + 1.65, 0.15]}>
+            {/* The transparent doorway must also block presses on frames behind it.
+                The doors themselves open on click. */}
+            <mesh position={[0, wallCenterY + facadeYOffset + 1.65, 0.15]}
+                onPointerDown={stopPress} onPointerUp={stopPress}>
                 {/* args={[Szerokość, Wysokość]} - Zmieniaj te liczby (np. 7, 8) */}
                 <planeGeometry args={[16., 8]} />
-                <meshBasicMaterial color="#e0e0e0"
+                <meshBasicMaterial color={tint('#ffbc83')}
                     map={bricksTexture}
                     transparent={true}
                     alphaTest={0.01}
@@ -627,7 +576,7 @@ const EntranceDoors = ({
             {/* === TEXTURED FRAME === */}
             <mesh position={[0, frameCenterY, 0.12]}>
                 <planeGeometry args={[frameWidth, frameHeight]} />
-                <meshBasicMaterial color="#e0e0e0"
+                <meshBasicMaterial color={tint('#b55a39')}
                     map={frameTexture}
                     transparent={true}
                     alphaTest={0.1}
@@ -646,14 +595,14 @@ const EntranceDoors = ({
                     onPointerLeave={handlePointerLeave}
                 >
                     <boxGeometry args={[doorWidth, doorHeight, 0.04]} />
-                    <meshBasicMaterial color="#e0e0e0" map={edgeTexture} roughness={0.9} />
+                    <meshBasicMaterial color={tint('#b6643d')} map={edgeTexture} roughness={0.9} />
                 </mesh>
 
                 {/* Painted layer (behind sketch) - left door */}
                 {!isMobile && (
                     <mesh position={[doorWidth / 2, 0, 0.088]}>
                         <planeGeometry args={[doorWidth, doorHeight]} />
-                        <meshBasicMaterial color="#e0e0e0"
+                        <meshBasicMaterial color={tint('#ffffff')}
                             map={doorLeftPaintedTexture}
                             transparent={true}
                             alphaTest={0.5}
@@ -665,7 +614,7 @@ const EntranceDoors = ({
                 {/* Sketch overlay (front) - left door brush-stroke reveal */}
                 <mesh position={[doorWidth / 2, 0, 0.09]}>
                     <planeGeometry args={[doorWidth, doorHeight]} />
-                    <revealMaterial color="#e0e0e0"
+                    <revealMaterial color={tint('#fff1de')}
                         ref={leftDoorMaterialRef}
                         map={doorLeftTexture}
                         transparent={true}
@@ -679,7 +628,7 @@ const EntranceDoors = ({
                 {/* Back Texture Face (mirrored) */}
                 <mesh position={[doorWidth / 2, 0, 0.03]} rotation={[0, Math.PI, 0]} scale={[-1, 1, 1]}>
                     <planeGeometry args={[doorWidth, doorHeight]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#598da4')}
                         map={doorBackTexture}
                         transparent={true}
                         alphaTest={0.5}
@@ -694,8 +643,8 @@ const EntranceDoors = ({
                     {!isMobile && (
                         <mesh ref={leftHandlePaintedRef} position={[-0.357, 0.09, -0.001]} visible={false}>
                             <planeGeometry args={[doorWidth, doorHeight]} />
-                            <meshBasicMaterial color="#e0e0e0"
-                                map={handleLeftPaintedTexture}
+                            <meshBasicMaterial color={tint('#fff3bd')}
+                                map={printArt ? handleLeftTexture : handleLeftPaintedTexture}
                                 transparent={true}
                                 alphaTest={0.5}
                                 depthWrite={false}
@@ -705,7 +654,7 @@ const EntranceDoors = ({
                     {/* Sketch handle overlay (front) */}
                     <mesh position={[-0.357, 0.099, 0]}>
                         <planeGeometry args={[doorWidth, doorHeight]} />
-                        <revealMaterial color="#e0e0e0"
+                        <revealMaterial color={tint('#ffab21')}
                             ref={leftHandleMaterialRef}
                             map={handleLeftTexture}
                             transparent={true}
@@ -727,14 +676,14 @@ const EntranceDoors = ({
                     onPointerLeave={handlePointerLeave}
                 >
                     <boxGeometry args={[doorWidth, doorHeight, 0.04]} />
-                    <meshBasicMaterial color="#e0e0e0" map={edgeTexture} roughness={0.9} />
+                    <meshBasicMaterial color={tint('#b6643d')} map={edgeTexture} roughness={0.9} />
                 </mesh>
 
                 {/* Painted layer (behind sketch) - revealed when sketch fades out on hover */}
                 {!isMobile && (
                     <mesh position={[-doorWidth / 2, 0, 0.088]}>
                         <planeGeometry args={[doorWidth, doorHeight]} />
-                        <meshBasicMaterial color="#e0e0e0"
+                        <meshBasicMaterial color={tint('#ffffff')}
                             map={doorRightPaintedTexture}
                             transparent={true}
                             alphaTest={0.5}
@@ -746,7 +695,7 @@ const EntranceDoors = ({
                 {/* Sketch overlay (front) - brush-stroke discard reveals painted beneath */}
                 <mesh position={[-doorWidth / 2, 0, 0.09]}>
                     <planeGeometry args={[doorWidth, doorHeight]} />
-                    <revealMaterial color="#e0e0e0"
+                    <revealMaterial color={tint('#fff1de')}
                         ref={rightDoorMaterialRef}
                         map={doorRightTexture}
                         transparent={true}
@@ -760,7 +709,7 @@ const EntranceDoors = ({
                 {/* Back Texture Face */}
                 <mesh position={[-doorWidth / 2, 0, 0.03]} rotation={[0, Math.PI, 0]}>
                     <planeGeometry args={[doorWidth, doorHeight]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#598da4')}
                         map={doorBackTexture}
                         transparent={true}
                         alphaTest={0.5}
@@ -774,8 +723,8 @@ const EntranceDoors = ({
                     {!isMobile && (
                         <mesh ref={rightHandlePaintedRef} position={[0.357, 0.09, -0.001]} visible={false}>
                             <planeGeometry args={[doorWidth, doorHeight]} />
-                            <meshBasicMaterial color="#e0e0e0"
-                                map={handleRightPaintedTexture}
+                            <meshBasicMaterial color={tint('#fff3bd')}
+                                map={printArt ? handleRightTexture : handleRightPaintedTexture}
                                 transparent={true}
                                 alphaTest={0.5}
                                 depthWrite={false}
@@ -785,7 +734,7 @@ const EntranceDoors = ({
                     {/* Sketch handle overlay (front) */}
                     <mesh position={[0.357, 0.099, 0]}>
                         <planeGeometry args={[doorWidth, doorHeight]} />
-                        <revealMaterial color="#e0e0e0"
+                        <revealMaterial color={tint('#ffab21')}
                             ref={rightHandleMaterialRef}
                             map={handleRightTexture}
                             transparent={true}
@@ -797,51 +746,26 @@ const EntranceDoors = ({
                 </group>
             </group>
 
-            {/* Warm lighting - WYLACZONE */}
-            {/* <pointLight
-                position={[0, doorBottomY + doorHeight + 1, 1]}
-                intensity={0.8}
-                color="#fff8e8"
-                distance={10}
-            /> */}
-            {/* AVATAR - separate from window group, behind bricks */}
-            <mesh
-                ref={windowAvatarRef}
-                position={[3.5, 0, 0.04]}
-                rotation={[0, 0, 0]}
-            >
-                <planeGeometry args={[1.5, 1.5]} />
-                <meshBasicMaterial color="#e0e0e0"
-                    map={avatarWindowTexture}
-                    transparent={true}
-                />
-            </mesh>
-
-            {/* WINDOW - positioned to the right of doors */}
-            <group
-                position={[2.5, 0, 0.1]}
-                onPointerEnter={handleWindowEnter}
-                onPointerLeave={handleWindowLeave}
-            >
-                {/* Window Frame Sketch - in front of bricks */}
-                <mesh position={[0, 0, 0.2]}>
-                    <planeGeometry args={[1.5, 1.5]} />
-                    <meshBasicMaterial color="#e0e0e0"
-                        map={windowSketchTexture}
-                        transparent={true}
-                    />
-                </mesh>
-            </group>
+            {printArt ? (
+                <PrintedWindow art={printArt.window} animate={ready && !reducedMotion && !isOpen} />
+            ) : (
+                <EntranceWindow avatar={avatarWindowTexture} frame={windowSketchTexture} animate={motion.animate} />
+            )}
+            {EntranceNature && ready && motion.animate && !isOpen && (
+                <Suspense fallback={null}>
+                    <EntranceNature motion={motion} flightTimeRef={flightTimeRef} />
+                </Suspense>
+            )}
 
             {/* DUCK POT (Right Side - Under Window) */}
             <group position={[2.5, floorY + 0.45, 0.4]}>
                 {/* Pot texture */}
-                <mesh>
-                    <planeGeometry args={[3, 1.8]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                <mesh position-y={sketchbook ? -0.12 : 0}>
+                    <planeGeometry args={sketchbook ? [2.82, 1.39] : [3, 1.8]} />
+                    <meshBasicMaterial color={tint('#ffe3ac')}
                         map={potTexture}
                         transparent={true}
-                        alphaTest={0.01}
+                        alphaTest={sketchbook ? 0.6 : 0.01}
                         depthWrite={false}
                     />
                 </mesh>
@@ -865,7 +789,7 @@ const EntranceDoors = ({
                 >
                     <mesh>
                         <planeGeometry args={[1.8, 1.2]} />
-                        <meshBasicMaterial color="#e0e0e0"
+                        <meshBasicMaterial color={tint('#fff9e2')}
                             map={speechBubbleTexture}
                             transparent={true}
                             alphaTest={0.01}
@@ -882,7 +806,7 @@ const EntranceDoors = ({
                         color="#1a1a1a"
                         anchorX="center"
                         anchorY="middle"
-                        font={FONT_URL}
+                        font="/fonts/inter.woff"
                         maxWidth={1.4}
                         textAlign="center"
                         visible={isDuckSpeaking} // Toggle visibility instead of mounting/unmounting
@@ -893,7 +817,7 @@ const EntranceDoors = ({
             </group>
 
             {/* ANIMATED BUG (Right Side - Above Window) */}
-            {!isBugClicked && (
+            {bugTexture && !isBugClicked && (
                 <mesh
                     ref={bugRef}
                     position={[2.5, floorY + 2.8, 0.16]}
@@ -902,7 +826,7 @@ const EntranceDoors = ({
                     onPointerLeave={() => { document.body.style.cursor = "auto"; }}
                 >
                     <planeGeometry args={[0.4, 0.4]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#ffffff')}
                         map={bugTexture}
                         transparent={true}
                         alphaTest={0.01}
@@ -935,7 +859,7 @@ const EntranceDoors = ({
                 color="#1a1a1a"
                 anchorX="center"
                 anchorY="middle"
-                font="/fonts/CabinSketch-Bold.ttf"
+                font="/fonts/CabinSketch-Bold.woff"
                 outlineWidth={0.015}
                 outlineColor="#ffffff"
                 clipRect={[-1, -0.5, -1 + (clipProgress * 2.5), 0.5]}
@@ -943,33 +867,24 @@ const EntranceDoors = ({
                 BUG FIXED!
             </Text>
 
-
-
-
-
             {/* TREE & MOUSE (Left Side) */}
-            <group position={[-2.9, floorY + 2.7, 1]}>
+            <group visible={!!treeTexture} position={[-2.9, floorY + 2.7, 1]}>
                 {/* Tree */}
-                <mesh position={[0, 0, 0]}>
-                    <planeGeometry args={[6, 8]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                <mesh position={sketchbook ? [-0.26, 0.06, 0] : [0, 0, 0]}>
+                    <planeGeometry args={printArt ? [4.6, 5.68] : sketchbook ? [4.85, 5.75] : [6, 8]} />
+                    <meshBasicMaterial color={tint('#ffffff')}
                         map={treeTexture}
                         transparent={true}
                         alphaTest={0.01}
                         depthWrite={false}
                     />
                 </mesh>
-                {/* Mouse Hanging - Pivot Group for swinging */}
-                {/* Pivot is moved UP by ~2.0 to be near the top of the string/branch */}
-                {/* Original Mesh Y was 0.02. New Pivot Y is 0.02 + 2.0 = 2.02 */}
-                {/* Mouse Hanging - Pivot Group for swinging */}
-                {/* Pivot: 421, 597px. Offset relative to center: X=0.351, Y=-0.456 */}
-                {/* Group Position shift: (-0.01, 0.02) + (0.351, -0.456) = (0.341, -0.436) */}
-                <group ref={mousePivotRef} position={[0.341, 0.02 - 0.456, 0]}>
-                    {/* Mesh moves opposite to pivot offset to keep visual position */}
-                    <mesh position={[-0.351, 0.456, 0]}>
-                        <planeGeometry args={[6, 8]} />
-                        <meshBasicMaterial color="#e0e0e0"
+                {/* The whole drawing swings from the top of its cord on the branch. */}
+                <group visible={!!mouseTexture} ref={mousePivotRef}
+                    position={printArt ? [0.235, -0.06, 0.03] : [0.341, sketchbook ? -0.08 : -0.436, 0]}>
+                    <mesh position={printArt ? [0, -0.61, 0] : [-0.351, 0.456, 0]}>
+                        <planeGeometry args={printArt ? [0.55, 1.276] : [6, 8]} />
+                        <meshBasicMaterial color={tint('#ffffff')}
                             map={mouseTexture}
                             transparent={true}
                             alphaTest={0.01}
@@ -979,40 +894,42 @@ const EntranceDoors = ({
                 </group>
             </group>
 
-            {/* CAT SKETCH (Front Facing) */}
-            <group position={[-1.5, floorY + 0.6, 0.8]} ref={catGroupRef}>
-                {/* Body */}
-                <mesh>
-                    <planeGeometry args={[1.5, 1.5]} />
-                    <meshBasicMaterial color="#e0e0e0"
-                        map={catFrontBodyTexture}
-                        transparent={true}
-                        alphaTest={0.01}
-                        depthWrite={false}
-                    />
-                </mesh>
+            {printArt ? (
+                <PrintedCat art={printArt.cat} animate={ready && !reducedMotion} touch={touch} />
+            ) : (
+                <group position={[-1.5, floorY + 0.6, 0.8]} ref={catGroupRef}>
+                    {/* Body */}
+                    <mesh>
+                        <planeGeometry args={[1.5, 1.5]} />
+                        <meshBasicMaterial color="#e0e0e0"
+                            map={catFrontBodyTexture}
+                            transparent={true}
+                            alphaTest={0.01}
+                            depthWrite={false}
+                        />
+                    </mesh>
 
-                {/* Left Pupil */}
-                <mesh
-                    ref={leftPupilRef}
-                    position={[-0.063, 0.27, -0.02]} // Behind cat
-                >
-                    <circleGeometry args={[0.020, 32]} />
-                    <meshBasicMaterial color="black" />
-                    {/* Oval Scale */}
-                    <group scale={[0.8, 1.2, 1]} />
-                </mesh>
+                    {/* Left Pupil */}
+                    <mesh
+                        ref={leftPupilRef}
+                        position={[-0.063, 0.27, -0.02]} // Behind cat
+                    >
+                        <circleGeometry args={[0.020, 32]} />
+                        <meshBasicMaterial color="black" />
+                        {/* Oval Scale */}
+                        <group scale={[0.8, 1.2, 1]} />
+                    </mesh>
 
-                {/* Right Pupil */}
-                <mesh
-                    ref={rightPupilRef}
-                    position={[0.0615, 0.27, -0.02]} // Behind cat
-                >
-                    <circleGeometry args={[0.020, 32]} />
-                    <meshBasicMaterial color="black" />
-                </mesh>
-            </group>
-
+                    {/* Right Pupil */}
+                    <mesh
+                        ref={rightPupilRef}
+                        position={[0.0615, 0.27, -0.02]} // Behind cat
+                    >
+                        <circleGeometry args={[0.020, 32]} />
+                        <meshBasicMaterial color="black" />
+                    </mesh>
+                </group>
+            )}
         </group>
     );
 };

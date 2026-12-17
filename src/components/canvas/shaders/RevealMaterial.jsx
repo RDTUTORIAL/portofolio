@@ -4,10 +4,7 @@ import { extend } from '@react-three/fiber';
 /**
  * RevealMaterial - extends MeshBasicMaterial for brush-stroke reveal effect.
  * 
- * KEY INSIGHT: Only modifies the DISCARD logic (alpha), NOT the color/lighting.
- * Colors and lighting stay 100% standard MeshBasicMaterial pipeline.
- * The custom shader only decides WHICH pixels to hide (with noisy brush-stroke edge).
- * 
+ * The print edition can use one full-color drawing for both layers.
  * Usage: <revealMaterial color="#e0e0e0" map={sketchTex} uProgress={0-1} transparent={true} ... />
  * Place behind a painted texture mesh. As uProgress increases, sketch pixels get 
  * discarded from bottom to top with noisy edges, revealing the painted door beneath.

@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useLoader, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { usePerformance } from '../../../../context/PerformanceContext';
 
 // Available cloud textures
 const CLOUD_TEXTURES = [
@@ -19,6 +20,8 @@ const CLOUD_TEXTURES = [
  * Static clouds scattered randomly above the gallery room
  */
 const GalleryClouds = ({ count = 12, seed = 42, rotationOffset = [0, -Math.PI / 3, 0] }) => {
+    const { reducedMotion } = usePerformance();
+    const offsetQuaternion = useMemo(() => new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotationOffset)), [rotationOffset]);
     // Movement boundaries - must match StaticCloud
     const startX = 40;
     const endX = -40;
@@ -52,7 +55,7 @@ const GalleryClouds = ({ count = 12, seed = 42, rotationOffset = [0, -Math.PI / 
         }
 
         return items;
-    }, [count, seed]);
+    }, [count, seed, totalDistance]);
 
     return (
         <group>
@@ -63,9 +66,9 @@ const GalleryClouds = ({ count = 12, seed = 42, rotationOffset = [0, -Math.PI / 
                     scale={cloud.scale}
                     opacity={cloud.opacity}
                     textureIndex={cloud.textureIndex}
-                    driftSpeed={cloud.driftSpeed}
+                    driftSpeed={reducedMotion ? 0 : cloud.driftSpeed}
                     initialOffset={cloud.initialOffset}
-                    rotationOffset={rotationOffset}
+                    offsetQuaternion={offsetQuaternion}
                 />
             ))}
         </group>
@@ -73,7 +76,7 @@ const GalleryClouds = ({ count = 12, seed = 42, rotationOffset = [0, -Math.PI / 
 };
 
 // Static cloud component (billboard with continuous drift)
-const StaticCloud = ({ position, scale, opacity, textureIndex, driftSpeed, initialOffset, rotationOffset }) => {
+const StaticCloud = ({ position, scale, opacity, textureIndex, driftSpeed, initialOffset, offsetQuaternion }) => {
     const meshRef = useRef();
     const basePosition = useRef(position);
 
@@ -107,17 +110,15 @@ const StaticCloud = ({ position, scale, opacity, textureIndex, driftSpeed, initi
 
         // Continuous linear movement from right to left with looping
         // initialOffset zapewnia że każda chmura startuje w innym miejscu
-        const time = clock.getElapsedTime();
+        const time = clock.elapsedTime;
         const progress = ((time * driftSpeed + initialOffset) % (totalDistance + 10)) - 5;
         const currentX = startX - progress;
 
         meshRef.current.position.x = currentX;
-        meshRef.current.position.y = basePosition.current[1];
+        meshRef.current.position.y = basePosition.current[1] + 0.16 * Math.sin(time * driftSpeed * 9 + initialOffset);
         meshRef.current.position.z = basePosition.current[2];
 
         // Billboard - always face camera with rotation offset
-        const offsetRotation = new THREE.Euler(rotationOffset[0], rotationOffset[1], rotationOffset[2]);
-        const offsetQuaternion = new THREE.Quaternion().setFromEuler(offsetRotation);
         meshRef.current.quaternion.copy(camera.quaternion).multiply(offsetQuaternion);
     });
 

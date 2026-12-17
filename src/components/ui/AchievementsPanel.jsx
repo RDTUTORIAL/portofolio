@@ -55,7 +55,7 @@ const AchievementsPanel = ({ isOpen, onClose }) => {
                     <span>{secretCount} / {secretTotal} SECRETS FOUND</span>
                     <span>{isBlueprintUnlocked ? 'DRAFT ROOM AVAILABLE' : 'KEEP EXPLORING'}</span>
                     {isBlueprintUnlocked && (
-                        <button type="button" className="draft-room-link" onClick={openDraftRoom}>
+                        <button type="button" className="draft-room-link" aria-haspopup="dialog" onClick={openDraftRoom}>
                             Open The Draft Room
                         </button>
                     )}

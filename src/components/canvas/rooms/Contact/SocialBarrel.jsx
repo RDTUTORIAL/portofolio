@@ -1,4 +1,5 @@
-import { useRef, useState, useEffect } from 'react';
+import { printArt } from '../../../../config/texturePreloadList';
+import { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useTexture, Text } from '@react-three/drei';
 import * as THREE from 'three';
@@ -18,10 +19,10 @@ const SocialBarrel = ({ position, rotation = [0, 0, 0], texturePath, label, onCl
     // Load texture based on prop. 
     // Note: If you change the texture on the fly, this might suspend. 
     // Ideally textures are preloaded or consistent.
-    const texture = useTexture(texturePath);
     // Determine the painted texture path from the base texture path
     const isTouch = isTouchDevice();
-    const paintedTexturePath = isTouch ? texturePath : texturePath.replace('.png', '_painted.png').replace('.webp', '_painted.webp');
+    const paintedTexturePath = isTouch && !printArt ? texturePath : texturePath.replace('.png', '_painted.png').replace('.webp', '_painted.webp');
+    const texture = useTexture(printArt ? paintedTexturePath : texturePath);
     const texturePainted = useTexture(paintedTexturePath);
     const textRef = useRef();
 
@@ -114,7 +115,7 @@ const SocialBarrel = ({ position, rotation = [0, 0, 0], texturePath, label, onCl
             {/* Painted Layer (Behind) */}
             <mesh ref={paintedRef} position={[0, 0, -0.001]} visible={false}>
                 <planeGeometry args={scale} />
-                <meshBasicMaterial color="#e0e0e0"
+                <meshBasicMaterial color={printArt ? '#ffffff' : '#e0e0e0'}
                     map={texturePainted}
                     transparent={true}
                     alphaTest={0.5}
@@ -127,7 +128,7 @@ const SocialBarrel = ({ position, rotation = [0, 0, 0], texturePath, label, onCl
             {/* Sketch overlay (Front) - brush-stroke discard reveals painted beneath */}
             <mesh position={[0, 0, 0]}>
                 <planeGeometry args={scale} />
-                <revealMaterial color="#e0e0e0"
+                <revealMaterial color={printArt ? '#fff0bb' : '#e0e0e0'}
                     ref={materialRef}
                     map={texture}
                     transparent={true}
@@ -144,7 +145,7 @@ const SocialBarrel = ({ position, rotation = [0, 0, 0], texturePath, label, onCl
                     position={[0, scale[1] * 0.26, 0.05]} // Adjust Y position to hit the wooden board on top of the barrel
                     rotation={[0, 0, 0.03]} // Slight tilt to match a drawn wooden board
                     fontSize={scale[0] * 0.14}
-                    font="/fonts/CabinSketch-Bold.ttf"
+                    font="/fonts/CabinSketch-Bold.woff"
                     color="#111111"
                     fillOpacity={paintUniforms ? 0 : 1}
                     anchorX="center"

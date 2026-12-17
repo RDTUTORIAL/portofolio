@@ -3,27 +3,21 @@
  */
 
 let bgMusicAudio = null;
-let isMuted = false;
+let isMuted = localStorage.getItem('audio_muted') === 'true';
 let bgMusicStarted = false;
 
 // Initialize background music
-export const initAudio = () => {
+const initAudio = () => {
     if (typeof window === 'undefined') return;
-
-    // Sync muted state from localStorage (same key as AudioManager context)
-    const savedMuted = localStorage.getItem('audio_muted');
-    isMuted = savedMuted === 'true';
 
     if (!bgMusicAudio) {
         // We use the file provided by the user in public/sounds/
         bgMusicAudio = new Audio('/sounds/cfl_turningpages-belem-breeze-487596.ogg');
-        bgMusicAudio.preload = 'auto'; // Force browser to fetch data immediately
+        bgMusicAudio.preload = 'none';
         bgMusicAudio.loop = true;
         bgMusicAudio.volume = 0.3; // Default volume for background cozy music
         bgMusicAudio.muted = isMuted; // Apply synced mute state
 
-        // Trigger background load
-        bgMusicAudio.load();
     }
 };
 
@@ -38,12 +32,6 @@ export const playBackgroundMusic = () => {
     }
 };
 
-export const pauseBackgroundMusic = () => {
-    if (bgMusicAudio && !bgMusicAudio.paused) {
-        bgMusicAudio.pause();
-    }
-};
-
 export const toggleMute = () => {
     isMuted = !isMuted;
     if (bgMusicAudio) {
@@ -55,6 +43,7 @@ export const toggleMute = () => {
 export const getIsMuted = () => isMuted;
 
 export const setMusicVolume = (vol) => {
+    initAudio();
     if (bgMusicAudio) {
         bgMusicAudio.volume = Math.max(0, Math.min(1, vol));
         // Auto-unmute if user drags slider up

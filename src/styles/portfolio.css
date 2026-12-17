@@ -1,0 +1,44 @@
+/* Keep the text alternative readable without JavaScript or a 3D context. */
+#portfolio {
+  box-sizing: border-box;
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+  font: 1rem/1.6 system-ui, sans-serif;
+  color: #17191d;
+}
+
+#portfolio h1, #portfolio h2, #portfolio h3 { line-height: 1.2; }
+#portfolio h2 { margin: 2em 0 0.6em; }
+#portfolio h3 { margin: 1.25em 0 0.25em; }
+#portfolio p { margin: 0.5em 0 1em; }
+#portfolio :target { scroll-margin-top: 1.25rem; }
+#portfolio nav { margin: 1.25rem 0; }
+#portfolio summary { cursor: pointer; color: #214b9f; font-weight: 600; }
+#portfolio a { color: #214b9f; text-decoration: underline; }
+
+.portfolio-skip {
+  display: none;
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10001;
+  padding: 0.75rem;
+  background: #17191d;
+  color: white;
+}
+
+html.interactive .portfolio-skip { display: block; }
+html.interactive .portfolio-skip:not(:focus),
+html.interactive #portfolio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  margin: 0;
+  padding: 0;
+}
+
+html:not(.interactive) body { overflow: auto; }

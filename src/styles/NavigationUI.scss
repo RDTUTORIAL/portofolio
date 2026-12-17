@@ -199,11 +199,20 @@
     }
 }
 
+.print-tour:not(.blueprint-active) {
+    .nav-btn::before, .map-content-clipped::before {
+        background-color: #ffebbb;
+        background-blend-mode: multiply;
+    }
+
+    .map-hover-zone:focus-visible {
+        outline: 3px dashed #185993;
+        outline-offset: -4px;
+    }
+}
+
 html.blueprint-mode {
     .nav-btn::before,
-    .map-content-clipped,
-    .audio-card,
-    .achievements-card,
     .achievement-popup::before {
         background:
             linear-gradient(rgba(13, 27, 42, 0.78), rgba(13, 27, 42, 0.78)),
@@ -212,9 +221,6 @@ html.blueprint-mode {
 
     .nav-btn,
     .secrets-progress-badge,
-    .map-header h3,
-    .audio-header h3,
-    .achievements-header h3,
     .achievement-popup .title,
     .achievement-popup .description {
         color: #d8e6ff;
@@ -228,11 +234,34 @@ html.blueprint-mode {
         background-size: cover;
     }
 
-    .nav-btn svg,
-    .map-header .close-btn svg,
-    .audio-header .close-btn svg,
-    .achievements-header .close-btn svg {
+    .hamburger-icon span {
+        background: #9cc4ff;
+    }
+
+    .secrets-progress-badge.unlocked .value {
+        color: #91f7de;
+    }
+
+    .nav-btn svg {
         stroke: #9cc4ff;
+    }
+
+    .map-content-clipped::before,
+    .audio-card::before,
+    .achievements-card::before {
+        background-color: #deedff;
+        background-blend-mode: multiply;
+    }
+
+    .map-header h3,
+    .map-header .map-profile,
+    .audio-header h3,
+    .achievements-header h3 {
+        color: #153860;
+    }
+
+    .achievement-item.locked {
+        opacity: 0.84;
     }
 }
 
@@ -260,6 +289,16 @@ html.blueprint-mode {
 
     .draft-room-btn {
         right: 232px;
+    }
+}
+
+// Keep all six controls separate even on a 320px screen.
+@media (max-width: 346px) {
+    .navigation-ui {
+        .back-btn { left: 6px; }
+        .nav-controls { right: 6px; gap: 6px; }
+        .blueprint-btn { right: 159px; }
+        .draft-room-btn { right: 210px; }
     }
 }
 
@@ -394,6 +433,14 @@ html.blueprint-mode {
             text-transform: uppercase;
             color: #1a1a1a;
             font-family: 'Patrick Hand', cursive, sans-serif;
+        }
+
+        .map-profile {
+            padding: 0.5rem;
+            color: #214b9f;
+            font: 600 14px/1.4 'Inter', sans-serif;
+            text-decoration: underline;
+            text-underline-offset: 3px;
         }
 
         .close-btn {
@@ -903,4 +950,41 @@ html.blueprint-mode {
     .map-panel {
         width: 100%;
     }
+}
+
+.frame-inspection, .room-notice {
+    margin: auto;
+    color: #1a1a1a;
+    border: 0;
+    pointer-events: auto;
+
+    button, a {
+        display: inline-block;
+        padding: 12px 18px;
+        background: #fffdf7;
+        border: 2px solid;
+        border-radius: 7px 3px 8px 4px;
+        font-weight: 600;
+    }
+
+    :focus-visible { outline: 3px solid #205bcc; outline-offset: 3px; }
+}
+
+.frame-inspection {
+    background: transparent;
+    padding: 10px;
+    margin-bottom: max(4dvh, env(safe-area-inset-bottom));
+
+    &::backdrop { background: transparent; }
+}
+
+.room-notice {
+    padding: 24px;
+    width: min(92vw, 30rem);
+    background: #fffdf7;
+    border: 2px solid;
+    text-align: center;
+    p { margin-bottom: 12px; }
+    a, button { margin: 6px; }
+    a:first-of-type { color: #1e4089; text-decoration: underline; }
 }

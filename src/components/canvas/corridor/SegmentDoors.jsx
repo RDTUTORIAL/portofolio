@@ -1,4 +1,8 @@
-import { useRef, useState, useMemo } from 'react';
+import { tint, wallFinish } from '../art/printColors';
+import { printArt } from '../../../config/texturePreloadList';
+import { useArtwork } from '../ArtworkLoader';
+import { repeatTexture } from '../textures';
+import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useTexture, PositionalAudio } from '@react-three/drei';
 import * as THREE from 'three';
@@ -13,6 +17,8 @@ const SEGMENT_DOOR_AUDIO_SETTINGS = {
     rolloff: 2,       // Dropoff factor
     closeDelay: 0.5   // Seconds to wait before playing close sound
 };
+
+const useGateTexture = printArt ? useArtwork : useTexture;
 
 /**
  * SegmentDoors Component
@@ -40,17 +46,15 @@ const SegmentDoors = ({
     const { globalVolume, isMuted } = useAudio();
 
     // Load textures
-    // Note: User provided specific filenames in corridor/doors/
     const frameTexture = useTexture('/textures/corridor/doors/frame_sketch.webp');
-    const doorLeftTexture = useTexture('/textures/corridor/doors/doorrleft.webp');
-    const doorRightTexture = useTexture('/textures/corridor/doors/dorright.webp');
+    const doorLeftTexture = useGateTexture(printArt?.gate.left ?? '/textures/corridor/doors/doorrleft.webp');
+    const doorRightTexture = useGateTexture(printArt?.gate.right ?? '/textures/corridor/doors/dorright.webp');
     const handleLeftTexture = useTexture('/textures/corridor/doors/handle_left_sketch.webp');
     const handleRightTexture = useTexture('/textures/corridor/doors/handle_right_sketch.webp');
     const doorBackTexture = useTexture('/textures/corridor/doors/door_back.webp');
     const edgeTexture = useTexture('/textures/corridor/doors/pien.webp');
-    const wallTexture = useTexture('/textures/corridor/wall_texture.webp');
+    const wallTexture = useTexture('/textures/corridor/wall_texture.webp', repeatTexture);
 
-    wallTexture.wrapS = wallTexture.wrapT = THREE.RepeatWrapping;
 
     // Baseboard texture (1582x94 px)
     const baseboardTexSrc = useTexture('/textures/corridor/texturadoprogow.webp');
@@ -158,7 +162,7 @@ const SegmentDoors = ({
             {/* === LEFT WALL PANEL (Brainstorming) === */}
             <mesh position={[-(doorOpeningWidth / 2 + sideWallWidth / 2), wallCenterY, 0]}>
                 <boxGeometry args={[sideWallWidth, corridorHeight, wallThickness]} />
-                <meshBasicMaterial color="#e0e0e0" map={wallTexture} roughness={0.95} />
+                <meshBasicMaterial {...wallFinish} map={wallTexture} roughness={0.95} />
             </mesh>
             {/* Decoration Left (Idea Process) */}
             {/* 
@@ -171,7 +175,7 @@ const SegmentDoors = ({
                 rotation={[0, 0, 0.05]}
             >
                 <planeGeometry args={[1.2, 1.2 / 0.402]} />
-                <meshBasicMaterial color="#e0e0e0"
+                <meshBasicMaterial color={tint('#286b77')}
                     map={ideaTexture}
                     transparent={true}
                     roughness={0.9}
@@ -182,7 +186,7 @@ const SegmentDoors = ({
             {/* === RIGHT WALL PANEL (Coffee & Bug) === */}
             <mesh position={[(doorOpeningWidth / 2 + sideWallWidth / 2), wallCenterY, 0]}>
                 <boxGeometry args={[sideWallWidth, corridorHeight, wallThickness]} />
-                <meshBasicMaterial color="#e0e0e0" map={wallTexture} roughness={0.95} />
+                <meshBasicMaterial {...wallFinish} map={wallTexture} roughness={0.95} />
             </mesh>
             {/* Decoration Right (Coffee) */}
             {/* 
@@ -193,7 +197,7 @@ const SegmentDoors = ({
                 rotation={[0, 0, -0.05]}
             >
                 <planeGeometry args={[2.2, 2.2 / 1.833]} />
-                <meshBasicMaterial color="#e0e0e0"
+                <meshBasicMaterial color={tint('#ad492b')}
                     map={coffeeTexture}
                     transparent={true}
                     roughness={0.9}
@@ -204,12 +208,12 @@ const SegmentDoors = ({
             {/* === TOP WALL PANEL (While True) === */}
             <mesh position={[0, topWallCenterY, 0]}>
                 <boxGeometry args={[doorOpeningWidth, topWallHeight, wallThickness]} />
-                <meshBasicMaterial color="#e0e0e0" map={wallTexture} roughness={0.95} />
+                <meshBasicMaterial color={tint('#ffcd94')} map={wallTexture} roughness={0.95} />
             </mesh>
             {/* Decoration Top (While True) */}
             <mesh position={[0, topWallCenterY, 0.07]}>
                 <planeGeometry args={[1.4, 1.4 / 1.833]} />
-                <meshBasicMaterial color="#e0e0e0"
+                <meshBasicMaterial color={tint('#305382')}
                     map={whileTrueTexture}
                     transparent={true}
                     roughness={0.9}
@@ -221,7 +225,7 @@ const SegmentDoors = ({
             {/* Moved to Z = 0.09 to sit in front of baseboards (Z=0.07), hiding the hole edges */}
             <mesh position={[0, frameCenterY, 0.09]}>
                 <planeGeometry args={[frameWidth, frameHeight]} />
-                <meshBasicMaterial color="#e0e0e0"
+                <meshBasicMaterial color={tint('#b55a39')}
                     map={frameTexture}
                     transparent={true}
                     alphaTest={0.1}
@@ -235,13 +239,13 @@ const SegmentDoors = ({
                 {/* Solid 3D Door Body with edge texture */}
                 <mesh position={[doorWidth / 2, 0, 0.06]}>
                     <boxGeometry args={[doorWidth, doorHeight, 0.04]} />
-                    <meshBasicMaterial color="#e0e0e0" map={edgeTexture} roughness={0.9} />
+                    <meshBasicMaterial color={tint('#b6643d')} map={edgeTexture} roughness={0.9} />
                 </mesh>
 
                 {/* Front Texture Face */}
                 <mesh position={[doorWidth / 2, 0, 0.09]}>
                     <planeGeometry args={[doorWidth, doorHeight]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#ffffff')}
                         map={doorLeftTexture}
                         transparent={true}
                         alphaTest={0.5}
@@ -252,7 +256,7 @@ const SegmentDoors = ({
                 {/* Back Texture Face (mirrored) */}
                 <mesh position={[doorWidth / 2, 0, 0.03]} rotation={[0, Math.PI, 0]} scale={[-1, 1, 1]}>
                     <planeGeometry args={[doorWidth, doorHeight]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#62a6bd')}
                         map={doorBackTexture}
                         transparent={true}
                         alphaTest={0.5}
@@ -265,7 +269,7 @@ const SegmentDoors = ({
                 <group ref={leftHandleRef} position={[doorWidth / 2 + 0.357, -0.099, 0.10]}>
                     <mesh position={[-0.357, 0.099, 0]}>
                         <planeGeometry args={[doorWidth, doorHeight]} />
-                        <meshBasicMaterial color="#e0e0e0"
+                        <meshBasicMaterial color={tint('#ffb72f')}
                             map={handleLeftTexture}
                             transparent={true}
                             alphaTest={0.5}
@@ -280,13 +284,13 @@ const SegmentDoors = ({
                 {/* Solid 3D Door Body with edge texture */}
                 <mesh position={[-doorWidth / 2, 0, 0.06]}>
                     <boxGeometry args={[doorWidth, doorHeight, 0.04]} />
-                    <meshBasicMaterial color="#e0e0e0" map={edgeTexture} roughness={0.9} />
+                    <meshBasicMaterial color={tint('#b6643d')} map={edgeTexture} roughness={0.9} />
                 </mesh>
 
                 {/* Front Texture Face */}
                 <mesh position={[-doorWidth / 2, 0, 0.09]}>
                     <planeGeometry args={[doorWidth, doorHeight]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#ffffff')}
                         map={doorRightTexture}
                         transparent={true}
                         alphaTest={0.5}
@@ -297,7 +301,7 @@ const SegmentDoors = ({
                 {/* Back Texture Face */}
                 <mesh position={[-doorWidth / 2, 0, 0.03]} rotation={[0, Math.PI, 0]}>
                     <planeGeometry args={[doorWidth, doorHeight]} />
-                    <meshBasicMaterial color="#e0e0e0"
+                    <meshBasicMaterial color={tint('#62a6bd')}
                         map={doorBackTexture}
                         transparent={true}
                         alphaTest={0.5}
@@ -309,7 +313,7 @@ const SegmentDoors = ({
                 <group ref={rightHandleRef} position={[-doorWidth / 2 - 0.357, -0.099, 0.10]}>
                     <mesh position={[0.357, 0.099, 0]}>
                         <planeGeometry args={[doorWidth, doorHeight]} />
-                        <meshBasicMaterial color="#e0e0e0"
+                        <meshBasicMaterial color={tint('#ffb72f')}
                             map={handleRightTexture}
                             transparent={true}
                             alphaTest={0.5}
@@ -338,6 +342,7 @@ const SegmentDoors = ({
                 const THRESHOLD_WIDTH = frameWidth + 0.1;
 
                 const threshTex = baseboardTexSrc.clone();
+                threshTex.colorSpace = THREE.SRGBColorSpace;
                 threshTex.needsUpdate = true;
                 threshTex.wrapS = threshTex.wrapT = THREE.RepeatWrapping;
                 threshTex.rotation = 0; // Brak rotacji - tekstura idzie wzdłuż X
@@ -352,7 +357,7 @@ const SegmentDoors = ({
                         rotation={[-Math.PI / 2, 0, 0]}
                     >
                         <planeGeometry args={[THRESHOLD_WIDTH, THRESHOLD_DEPTH]} />
-                        <meshBasicMaterial color="#e0e0e0"
+                        <meshBasicMaterial color={tint('#bc6837')}
                             map={threshTex}
                             roughness={0.9}
                             metalness={0}
@@ -364,6 +369,7 @@ const SegmentDoors = ({
             {/* === BASEBOARD (Listwa) LEFT SIDE === */}
             {(() => {
                 const bbTex = baseboardTexSrc.clone();
+                bbTex.colorSpace = THREE.SRGBColorSpace;
                 bbTex.wrapS = bbTex.wrapT = THREE.RepeatWrapping;
                 bbTex.rotation = 0;
                 bbTex.offset.set(0, 0);
@@ -372,7 +378,7 @@ const SegmentDoors = ({
                 return (
                     <mesh position={[-(doorOpeningWidth / 2 + sideWallWidth / 2), floorY + 0.075, wallThickness / 2 + 0.01]}>
                         <planeGeometry args={[sideWallWidth, 0.15]} />
-                        <meshBasicMaterial color="#e0e0e0" map={bbTex} roughness={0.8} side={THREE.DoubleSide} />
+                        <meshBasicMaterial color={tint('#8c4e32')} map={bbTex} roughness={0.8} side={THREE.DoubleSide} />
                     </mesh>
                 );
             })()}
@@ -380,6 +386,7 @@ const SegmentDoors = ({
             {/* === BASEBOARD (Listwa) RIGHT SIDE === */}
             {(() => {
                 const bbTex = baseboardTexSrc.clone();
+                bbTex.colorSpace = THREE.SRGBColorSpace;
                 bbTex.wrapS = bbTex.wrapT = THREE.RepeatWrapping;
                 bbTex.rotation = 0;
                 bbTex.offset.set(0, 0);
@@ -388,7 +395,7 @@ const SegmentDoors = ({
                 return (
                     <mesh position={[(doorOpeningWidth / 2 + sideWallWidth / 2), floorY + 0.075, wallThickness / 2 + 0.01]}>
                         <planeGeometry args={[sideWallWidth, 0.15]} />
-                        <meshBasicMaterial color="#e0e0e0" map={bbTex} roughness={0.8} side={THREE.DoubleSide} />
+                        <meshBasicMaterial color={tint('#8c4e32')} map={bbTex} roughness={0.8} side={THREE.DoubleSide} />
                     </mesh>
                 );
             })()}

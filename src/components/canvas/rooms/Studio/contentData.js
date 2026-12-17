@@ -31,7 +31,7 @@ export const PLATFORM_CONFIG = {
     },
 };
 
-const RAW_CONTENT_DATA = [
+export const CONTENT_DATA = [
     // ============ Product Systems (Monitor) ============
     {
         id: 'studio-kivora',
@@ -137,14 +137,6 @@ const RAW_CONTENT_DATA = [
         likes: 'Game Prototype',
     },
 ];
-
-export const CONTENT_DATA = RAW_CONTENT_DATA;
-
-// Helper to get content by platform
-export const getContentByPlatform = (platform) => {
-    if (platform === 'all') return CONTENT_DATA;
-    return CONTENT_DATA.filter(item => item.platform === platform);
-};
 
 // Get latest content (for "On Air" indicator)
 export const getLatestContent = () => {
